@@ -606,7 +606,9 @@ async function viewExt(el, t) {
       <div class="pad"><textarea class="field" id="manifest" placeholder='{ "manifestVersion": 1, "id": "…" }'></textarea><div class="gap"></div><div class="row"><span class="grow"></span><button class="btn solid" id="import">Importer</button></div></div></div>`;
   }
   poser(el, headrow('Extensions', 'Installe un service ici en un clic, ou connecte-toi à un service qui tourne sur une autre machine. Le Hub le configure et le relie aux autres.',
-    html`<button class="btn" id="refreshTop">${I('refresh', 15)}<span class="cache-s">Actualiser le catalogue</span></button>`), onglets, corps);
+    html`${inst.some(i => i.miseAJour) ? html`<button class="btn solid" id="toutMaj" title="Les services passent l’un après l’autre">${I('refresh', 15)}Tout mettre à jour<span class="n">${inst.filter(i => i.miseAJour).length}</span></button>` : ''}<button class="btn" id="refreshTop">${I('refresh', 15)}<span class="cache-s">Actualiser le catalogue</span></button>`), onglets, corps);
+  const toutMaj = $('#toutMaj', el);
+  if (toutMaj) toutMaj.onclick = () => toutMettreAJour(inst.filter(i => i.miseAJour), () => viewExt(el, t));
   $$('[data-tab]', el).forEach(b => { b.onclick = () => { S.extTab = b.dataset.tab; viewExt(el, t); }; });
   $$('[data-rub]', el).forEach(b => { b.onclick = () => { S.extCat = b.dataset.rub; viewExt(el, t); }; });
   $$('[data-add]', el).forEach(b => { b.onclick = () => { const it = cat.items.find(x => x.id === b.dataset.add); addServiceDialog(it.manifest, b.dataset.mode, it); }; });
@@ -694,6 +696,36 @@ async function mettreAJour(id, btn) {
     toast(`${i.name} est à jour`);
   } catch (e) { lignes.push({ step: e.message, state: 'error' }); peindre(); }
   finally { listeners.get('install')?.delete(suivre); refreshCounts(); annoncerMisesAJour().catch(() => {}); }
+}
+
+/* Tout mettre à jour : les services passent l'un après l'autre (deux piles
+   qui retéléchargent leurs images en même temps se gênent), chacun avec sa
+   ligne d'état ; un échec n'arrête pas les suivants. */
+let majEnCours = false;
+async function toutMettreAJour(liste, apres) {
+  if (majEnCours) return toast('Les mises à jour sont déjà en cours');
+  majEnCours = true;
+  const etat = new Map(liste.map(i => [i.id, { txt: 'En attente', cls: 'attente' }]));
+  const m = modal({ title: `Mise à jour de ${liste.length} service${liste.length > 1 ? 's' : ''}`, sub: 'L’un après l’autre ; les volumes et les données restent.',
+    body: html`<div class="maj-tous" id="majTous"></div>`, actions: [{ label: 'Fermer' }] });
+  const box = $('#majTous', m.el);
+  const peindre = () => poser(box, liste.map(i => { const e = etat.get(i.id); return html`<div class="maj-ligne ${e.cls}">${tuileExt(i.extId, i.ext.icon, i.miseAJour || i.version)}<div class="grow"><b>${i.name}</b><span class="mini">${i.version} → ${i.remplacePar ? `${i.remplacePar.name} ` : ''}${i.miseAJour}</span></div><span class="maj-etat">${e.txt}</span></div>`; }));
+  let courant = null;
+  const suivre = ev => { if (ev.instanceId === courant && ev.step) { etat.set(courant, { txt: ev.step, cls: ev.state === 'error' ? 'echec' : 'cours' }); peindre(); } };
+  app.on('install', suivre);
+  peindre();
+  let ok = 0;
+  try {
+    for (const i of liste) {
+      courant = i.id;
+      etat.set(i.id, { txt: 'En cours…', cls: 'cours' }); peindre();
+      try { await POST(`/api/instances/${encodeURIComponent(i.id)}/update`, {}); etat.set(i.id, { txt: 'À jour', cls: 'fait' }); ok++; }
+      catch (e) { etat.set(i.id, { txt: e.message, cls: 'echec' }); }
+      peindre();
+    }
+  } finally { majEnCours = false; listeners.get('install')?.delete(suivre); refreshCounts(); annoncerMisesAJour().catch(() => {}); }
+  toast(ok === liste.length ? 'Tous les services sont à jour' : `${ok} sur ${liste.length} mis à jour — voir le détail`);
+  apres?.();
 }
 
 // mêmes règles que server/services.js : sensitivePermissions()

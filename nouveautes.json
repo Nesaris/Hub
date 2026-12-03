@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.27.3",
+    "date": "2026-12-03",
+    "points": [
+      "Extensions : un bouton « Tout mettre à jour » apparaît dès qu’une mise à jour attend. Les services passent l’un après l’autre, chacun avec sa ligne d’état ; un échec n’arrête pas les suivants."
+    ]
+  },
+  {
     "version": "0.27.2",
     "date": "2026-12-03",
     "points": [

@@ -983,3 +983,15 @@ details.avance .help{margin:8px 0}
 .rubrique+.rubrique{margin-top:calc(var(--ecart) * 1.4)}
 .rub-titre{display:flex;align-items:baseline;gap:8px;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 2px 10px}
 .rub-titre span{font-family:var(--mono);font-weight:400;letter-spacing:0;color:var(--faint)}
+/* tout mettre à jour */
+.headrow .actions .btn .n{margin-left:6px;padding:1px 6px;border-radius:6px;background:color-mix(in srgb,currentColor 18%,transparent);font-family:var(--mono);font-size:11px}
+.maj-tous{display:flex;flex-direction:column;gap:2px;max-height:min(60vh,520px);overflow:auto}
+.maj-ligne{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--hair-soft,var(--hair))}
+.maj-ligne:last-child{border-bottom:0}
+.maj-ligne .grow{display:flex;flex-direction:column;min-width:0}
+.maj-ligne .maj-etat{font-size:12.5px;color:var(--muted);text-align:right;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.maj-ligne.cours .maj-etat{color:var(--ink)}
+.maj-ligne.fait .maj-etat{color:var(--ok,var(--accent))}
+.maj-ligne.echec .maj-etat{color:var(--alarm);white-space:normal}
+.maj-ligne.attente{opacity:.6}
+
