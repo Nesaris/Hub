@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.28.0",
+    "date": "2026-12-04",
+    "points": [
+      "Labo (Suivi → Labo, administrateurs) : des maquettes HTML posées dans le dossier labo des données du Hub, pour essayer une piste de design. Chacune s’ouvre à part, en bac à sable : elle ne voit ni la session ni l’API du Hub, et ne charge rien de l’extérieur."
+    ]
+  },
+  {
     "version": "0.27.3",
     "date": "2026-12-03",
     "points": [

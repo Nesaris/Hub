@@ -15,6 +15,7 @@ import { CATALOGUE as SECRETS_CATALOGUE, CATEGORIES as SECRETS_CATEGORIES, decri
 import { EXPOSITIONS, EXPOSITION_LIBELLE, hoteValide } from '../services.js';
 import { sortir } from '../sortie.js';
 import { avecSchemas } from './schemas.js';
+import { CSP_LABO } from '../labo.js';
 import { lienDe } from '../registry.js';
 import { coupure, poserCoupure, FONCTIONS as COUPURES } from '../coupure.js';
 import { GAMMES, LIBELLES_GAMME, CLE_HUB, gammePour, reglageTheme, gammesOffertes, DISPOSITIONS, LIBELLES_DISPOSITION, reglageDisposition, dispositionPour } from '../theme.js';
@@ -50,7 +51,7 @@ const qui = ctx => ({ compte: ctx.jeton ? `jeton:${ctx.jeton.id}` : ctx.compte.i
 export function registerRoutes(routeur, h) {
   const r = avecSchemas(routeur);
   dbPourAdresse = h.db;
-  const { db, jetons, audit, bus, registry, adaptation, destinations, services, runtime, store, engine, triggers, probes, mesures, ai, agent, accounts, secrets, logos, voix } = h;
+  const { db, jetons, audit, bus, registry, adaptation, destinations, services, runtime, store, engine, triggers, probes, mesures, ai, agent, accounts, secrets, logos, labo, voix } = h;
 
   // État
   // Vivant ou non, pour les sondes (CREUSET, le conteneur) : ni version, ni
@@ -321,6 +322,15 @@ export function registerRoutes(routeur, h) {
     return { ...vueTheme(), appliqueA: services.appliquerGamme(ctx.user, gammesAvant, dispositionsAvant) };
   }, { role: 'admin' });
 
+  // Labo de design : la liste des maquettes, puis chacune seule, dans son bac à sable.
+  r.get('/api/labo', () => labo?.liste() || [], { role: 'admin' });
+  r.get('/labo/:nom', ctx => {
+    const html = labo?.lire(ctx.params.nom);
+    if (!html) throw new HttpError(404, 'Maquette introuvable');
+    ctx.res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length, 'Cache-Control': 'no-store',
+      'Content-Security-Policy': CSP_LABO, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Opener-Policy': 'same-origin' });
+    ctx.res.end(html);
+  }, { role: 'admin' });
   r.get('/api/instances', () => services.list().map(i => services.publicView(i)), { jeton: 'maintenance' });
   r.post('/api/instances', async ctx => {
     const inst = await services.add(ctx.body.extId, ctx.body, ctx.user);

@@ -1967,6 +1967,8 @@ test('autorisation : chaque route balayée sans session, en lecture seule et en 
     'POST /api/agent/ecoute/stop',
     'POST /api/agent/x/execute',
     'GET /api/jetons',
+    'GET /api/labo',
+    'GET /labo/x',
     'POST /api/jetons',
     'DELETE /api/jetons/x',
     'GET /api/secrets',
@@ -2304,4 +2306,25 @@ test('l’assistant sur Telegram : demande en clair, questions en boutons, valid
   // Débrancher : plus personne n'écoute ce bot.
   await api('PUT', '/api/bots-ia', { bots: [] });
   assert.equal(hub.bots.gere(JETON), false);
+});
+
+test('labo : maquettes listées pour l’admin, servies seules en bac à sable, rien hors du dossier', async () => {
+  const dossier = path.join(tmp, 'labo');
+  fs.mkdirSync(dossier, { recursive: true });
+  fs.writeFileSync(path.join(dossier, 'piste-givre.html'), '<!doctype html><title>Piste &amp; givre</title><meta name="description" content="Essai du givre"><p>ok</p>');
+  fs.writeFileSync(path.join(tmp, 'secret.html'), '<p>dehors</p>');
+  try { fs.symlinkSync(path.join(tmp, 'secret.html'), path.join(dossier, 'lien.html')); } catch { /* pas de liens sur ce système */ }
+  const l = await api('GET', '/api/labo');
+  assert.deepEqual(l.map(m => m.nom), ['piste-givre']);
+  assert.equal(l[0].titre, 'Piste & givre');
+  assert.equal(l[0].description, 'Essai du givre');
+  const r = await admin.req('GET', '/labo/piste-givre');
+  assert.equal(r.status, 200);
+  const csp = r.entetes['content-security-policy'];
+  assert.match(csp, /sandbox allow-scripts/);
+  assert.doesNotMatch(csp, /allow-same-origin/);
+  assert.match(csp, /default-src 'none'/);
+  for (const n of ['lien', '..%2Fsecret', 'PISTE', 'piste-givre.html']) assert.ok([400, 404].includes((await admin.req('GET', `/labo/${n}`)).status), n);
+  assert.equal((await new Client(admin.port).req('GET', '/labo/piste-givre')).status, 401);
+  assert.equal((await new Client(admin.port).req('GET', '/api/labo')).status, 401);
 });

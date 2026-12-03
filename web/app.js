@@ -227,10 +227,10 @@ const NAV = [
   ['Supervision', [['dash', 'Vue d’ensemble', 'overview'], ['probes', 'Sondes', 'chart'], ['liens', 'Liens', 'map'], ['conn', 'Connexions', 'globe']]],
   ['Services', [['ext', 'Extensions', 'devices'], ['wf', 'Workflows', 'libre'], ['users', 'Comptes services', 'users'], ['secrets', 'Clés & API', 'key']]],
   ['Intelligence', [['ai', 'Assistant', 'sparkle'], ['ia', 'IA', 'chip']]],
-  ['Suivi', [['journal', 'Journal', 'logs'], ['theme', 'Thème', 'mode'], ['settings', 'Réglages', 'settings']]],
+  ['Suivi', [['journal', 'Journal', 'logs'], ['theme', 'Thème', 'mode'], ['labo', 'Labo', 'labo'], ['settings', 'Réglages', 'settings']]],
   ['Compte', [['securite', 'Sécurité', 'shield'], ['comptes', 'Comptes du Hub', 'user']]],
 ];
-const ADMIN_SEUL = new Set(['users', 'secrets', 'comptes', 'journal', 'ia']);
+const ADMIN_SEUL = new Set(['users', 'secrets', 'comptes', 'journal', 'ia', 'labo']);
 const navVisible = k => session.role === 'admin' || !ADMIN_SEUL.has(k);
 let counts = {};
 /* Le cadre — rail, barre du haut, panneau de l'assistant — se construit une
@@ -309,12 +309,26 @@ async function navigate(page, arg) {
   $('#page').replaceWith(el);
   $('#stage').scrollTop = 0; window.scrollTo(0, 0);
   refreshCounts();
-  const views = { dash: viewDash, ext: viewExt, wf: viewWf, editor: viewEditor, probes: viewProbes, liens: viewLiens, conn: viewConnexions, journal: viewJournal, theme: viewTheme, settings: viewSettings, ia: viewIA, users: viewUsers, secrets: viewSecrets, securite: viewSecurite, comptes: viewComptes };
+  const views = { dash: viewDash, ext: viewExt, wf: viewWf, editor: viewEditor, probes: viewProbes, liens: viewLiens, conn: viewConnexions, journal: viewJournal, theme: viewTheme, settings: viewSettings, ia: viewIA, users: viewUsers, secrets: viewSecrets, securite: viewSecurite, comptes: viewComptes, labo: viewLabo };
   try { await (views[page] || viewDash)(el, token); }
   catch (e) { if (token === navToken) poser(el, html`<div class="errbox">${e.message}</div>`); }
 }
 const alive = t => t === navToken;
 const headrow = (title, lede, actions = '') => html`<div class="headrow"><div><h1 class="title">${title}</h1><p class="lede">${lede}</p></div><div class="actions">${actions}</div></div>`;
+
+// Labo : les maquettes de design posées avec les données du Hub, ouvertes
+// chacune dans un onglet à part, en bac à sable (voir server/labo.js).
+async function viewLabo(el, t) {
+  const l = await GET('/api/labo');
+  if (!alive(t)) return;
+  const quand = ms => new Date(ms).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  poser(el, headrow('Labo', 'Des pistes de design à essayer, avant d’entrer dans le Hub. Chacune s’ouvre à part, isolée : elle ne voit ni ta session ni tes services.'),
+    l.length ? html`<div class="labo-grille">${l.map(m => html`<a class="card labo-carte" href=${'/labo/' + m.nom} target="_blank" rel="noopener noreferrer">
+        <div class="labo-tete"><span class="itile">${I('labo', 16)}</span><b>${m.titre}</b></div>
+        ${m.description ? html`<p>${m.description}</p>` : ''}
+        <div class="labo-pied"><span>${quand(m.modifie)}</span><span class="ouvrir">Ouvrir ${I('arrow', 13)}</span></div></a>`)}</div>`
+      : html`<div class="card list-empty">Aucune maquette pour l’instant. Elles se posent dans le dossier <span class="mono">labo</span> des données du Hub.</div>`);
+}
 
 // Compte (pages du socle)
 async function viewSecurite(el) { poser(el, await pageSecurite(api, { service: 'Hub', confidentialite: '/confidentialite.txt' })); }
