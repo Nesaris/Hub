@@ -55,6 +55,10 @@
         "advisories": { "type": "array", "maxItems": 20, "items": { "type": "string", "pattern": "^[A-Za-z0-9-]{3,40}$" } }
       }
     },
+    "category": {
+      "enum": ["reseau", "securite", "ia", "machines", "messagerie", "divers"],
+      "description": "Rubrique du catalogue et de « Mes services ». Absente, le Hub la déduit de ce que l'extension fournit."
+    },
     "site": {
       "type": "string",
       "pattern": "^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,24}$",

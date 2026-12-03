@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.27.0",
+    "date": "2026-12-03",
+    "points": [
+      "Extensions rangées par rubrique (Réseau, Sécurité, IA, Machines, Messagerie, Divers) dans le catalogue et dans « Mes services », avec une barre pour filtrer.",
+      "Un manifeste peut nommer sa rubrique (nouveau champ « category ») ; sinon le Hub la déduit de ce que l’extension fournit."
+    ]
+  },
+  {
     "version": "0.26.0",
     "date": "2026-11-27",
     "points": [

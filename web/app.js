@@ -495,6 +495,21 @@ const tuileExt = (extId, icone, v = '', cls = '') => html`<span class="itile log
 async function viewExt(el, t) {
   const [cat, inst] = await Promise.all([GET('/api/catalog'), GET('/api/instances')]);
   if (!alive(t)) return;
+  // Rubriques : une barre pour filtrer, et, sur « Tout », un intertitre par rubrique.
+  const RUB = cat.categories || [];
+  if (S.extCat && S.extCat !== 'tout' && !RUB.some(r => r.id === S.extCat)) S.extCat = 'tout';
+  const rubriqueVue = c => !S.extCat || S.extCat === 'tout' || S.extCat === c;
+  const barreRubriques = presentes => {
+    const n = id => presentes.filter(c => c === id).length;
+    const ids = RUB.filter(r => n(r.id));
+    if (ids.length < 2) return '';
+    return html`<div class="rubriques" role="tablist" aria-label="Rubriques"><button class="rub ${!S.extCat || S.extCat === 'tout' ? 'on' : ''}" data-rub="tout" role="tab">Tout<span class="n">${presentes.length}</span></button>${ids.map(r => html`<button class="rub ${S.extCat === r.id ? 'on' : ''}" data-rub=${r.id} role="tab">${r.nom}<span class="n">${n(r.id)}</span></button>`)}</div>`;
+  };
+  const parRubrique = (liste, rub, rendre) => {
+    if (S.extCat && S.extCat !== 'tout') return rendre(liste);
+    return RUB.map(r => ({ r, l: liste.filter(x => rub(x) === r.id) })).filter(g => g.l.length)
+      .map(g => html`<section class="rubrique"><h3 class="rub-titre">${g.r.nom}<span>${g.l.length}</span></h3>${rendre(g.l)}</section>`);
+  };
   const onglets = html`<div class="tabs"><button class="view ${S.extTab === 'catalog' ? 'on' : ''}" data-tab="catalog">Catalogue<span class="n">${cat.items.filter(it => !inst.some(i => i.extId === it.id || i.remplacePar?.id === it.id) && !cat.items.some(x => (x.manifest.replaces || []).some(r => r.id === it.id))).length}</span></button><button class="view ${S.extTab === 'installed' ? 'on' : ''}" data-tab="installed">Mes services<span class="n">${inst.length}</span>${inst.some(i => i.miseAJour) ? html`<span class="maj-pastille">${inst.filter(i => i.miseAJour).length} maj</span>` : ''}</button><button class="view ${S.extTab === 'sources' ? 'on' : ''}" data-tab="sources">Registres</button></div>`;
   let corps;
   // Ce qui est déjà en service n'a plus sa place au catalogue : il vit dans
@@ -508,7 +523,7 @@ async function viewExt(el, t) {
   for (const it of cat.items) for (const r of it.manifest.replaces || []) posés.add(r.id);
   const dispo = cat.items.filter(it => !posés.has(it.id));
   if (S.extTab === 'catalog') {
-    corps = dispo.length ? html`<div class="cat">${dispo.map(it => {
+    const carte = it => {
       const m = it.manifest;
       const caps = l => (l || []).map(c => html`<span class="chip m">${c}</span>`);
       return html`<div class="card ext">
@@ -522,9 +537,11 @@ async function viewExt(el, t) {
         <footer><span class="dim">${m.install.type === 'external' ? 'Service externe' : m.install.remote?.supported ? 'Ici ou à distance' : 'Installé ici'}</span>
           <div class="act">${m.install.type === 'compose' ? html`<button class="btn solid sm" data-add=${m.id} data-mode="compose">${I('plus', 14)}Installer</button>` : ''}${m.install.remote?.supported ? html`<button class="btn sm" data-add=${m.id} data-mode="remote">${I('globe', 14)}Connecter</button>` : ''}</div>
         </footer></div>`;
-    })}</div>` : html`<div class="card list-empty">${cat.items.length ? 'Tout le catalogue est déjà en service. Retrouve-les dans « Mes services ».' : html`Catalogue vide. ${cat.errors.length ? cat.errors.map(e => html`<br><span class="err">${e.error}</span>`) : 'Vérifie les registres.'}`}</div>`;
+    };
+    const visibles = dispo.filter(it => rubriqueVue(it.categorie));
+    corps = dispo.length ? html`${barreRubriques(dispo.map(it => it.categorie))}${visibles.length ? parRubrique(visibles, it => it.categorie, l => html`<div class="cat">${l.map(carte)}</div>`) : html`<div class="card list-empty">Rien dans cette rubrique.</div>`}` : html`<div class="card list-empty">${cat.items.length ? 'Tout le catalogue est déjà en service. Retrouve-les dans « Mes services ».' : html`Catalogue vide. ${cat.errors.length ? cat.errors.map(e => html`<br><span class="err">${e.error}</span>`) : 'Vérifie les registres.'}`}</div>`;
   } else if (S.extTab === 'installed') {
-    corps = html`<div class="card">${inst.length ? inst.map(i => html`<div class="flowrow svc" data-inst=${i.id} tabindex="0" role="button">
+    const ligne = i => html`<div class="flowrow svc" data-inst=${i.id} tabindex="0" role="button">
         ${tuileExt(i.extId, i.ext.icon, i.miseAJour || i.version, i.status === 'online' ? 'key' : '')}
         <div class="svc-t"><strong>${i.name}</strong><div class="chain une-ligne">${i.ext.name} ${i.version}${adresseService(i) ? html` <span class="ar">·</span> <span class="tronque" title=${adresseService(i)}>${adresseService(i)}</span>` : ''}</div>${i.statusDetail ? html`<div class="svc-detail" title=${i.statusDetail}>${i.statusDetail}</div>` : ''}</div>
         <div class="fin">
@@ -533,7 +550,9 @@ async function viewExt(el, t) {
           <span class="cache-m">${i.mode === 'remote' ? html`<span class="chip">distant</span>` : html`<span class="chip a">installé ici</span>`}</span>
           <div class="svc-etat">${statusTag(i.status)}</div>
         </div>
-      </div>`) : html`<div class="list-empty">Aucun service pour l’instant.</div>`}</div>`;
+      </div>`;
+    const visibles = inst.filter(i => rubriqueVue(i.ext.categorie));
+    corps = inst.length ? html`${barreRubriques(inst.map(i => i.ext.categorie))}${visibles.length ? parRubrique(visibles, i => i.ext.categorie, l => html`<div class="card">${l.map(ligne)}</div>`) : html`<div class="card list-empty">Rien dans cette rubrique.</div>`}` : html`<div class="card"><div class="list-empty">Aucun service pour l’instant.</div></div>`;
   } else {
     // Les registres : des comptes GitHub qu'on colle par leur lien. Ce qui
     // n'a pas de manifeste peut être rendu compatible par l'IA du Hub, si la
@@ -589,6 +608,7 @@ async function viewExt(el, t) {
   poser(el, headrow('Extensions', 'Installe un service ici en un clic, ou connecte-toi à un service qui tourne sur une autre machine. Le Hub le configure et le relie aux autres.',
     html`<button class="btn" id="refreshTop">${I('refresh', 15)}<span class="cache-s">Actualiser le catalogue</span></button>`), onglets, corps);
   $$('[data-tab]', el).forEach(b => { b.onclick = () => { S.extTab = b.dataset.tab; viewExt(el, t); }; });
+  $$('[data-rub]', el).forEach(b => { b.onclick = () => { S.extCat = b.dataset.rub; viewExt(el, t); }; });
   $$('[data-add]', el).forEach(b => { b.onclick = () => { const it = cat.items.find(x => x.id === b.dataset.add); addServiceDialog(it.manifest, b.dataset.mode, it); }; });
   $$('[data-inst]', el).forEach(r => {
     r.onclick = () => instanceDialog(r.dataset.inst);

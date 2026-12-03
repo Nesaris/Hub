@@ -1,4 +1,5 @@
 // Routes de l'API REST.
+import { CATEGORIES as RUBRIQUES, categorieDe } from '../categories.js';
 import { sse } from './server.js';
 import { aTraiter } from '../a-traiter.js';
 import { NODE_DEFS, CATEGORIES, COMMON_SETTINGS, outputsOf } from '../workflows/nodes.js';
@@ -124,7 +125,7 @@ export function registerRoutes(routeur, h) {
   // Catalogue et services
   // Une extension adaptée par l'IA porte de quoi la relire avant de l'installer : dépôt, commit, licence, Compose.
   const vueAdaptee = o => (o?.type === 'adapte' ? { repo: o.repo, sha: o.sha, licence: o.licence, licenceNom: o.licenceNom, obligations: o.obligations || [], modele: o.modele, le: o.le, compose: o.compose } : null);
-  r.get('/api/catalog', () => ({ sources: registry.sources(), refreshed: db.setting('registry_refreshed'), errors: registry.errors, items: registry.list().map(e => ({ id: e.id, source: e.source, version: e.version, manifest: e.manifest, ...(e.origin?.type === 'adapte' ? { adapte: vueAdaptee(e.origin) } : {}) })) }));
+  r.get('/api/catalog', () => ({ sources: registry.sources(), refreshed: db.setting('registry_refreshed'), errors: registry.errors, categories: RUBRIQUES, items: registry.list().map(e => ({ id: e.id, source: e.source, version: e.version, categorie: categorieDe(e.manifest), manifest: e.manifest, ...(e.origin?.type === 'adapte' ? { adapte: vueAdaptee(e.origin) } : {}) })) }));
   // Les registres tels qu'on les lit : leur lien, ce qu'ils apportent, et les dépôts sans manifeste que l'IA peut adapter.
   // Le logo qu'une extension publie dans son dépôt (sinon : 404, et l'interface garde le picto).
   r.get('/api/extensions/:id/logo', async ctx => {

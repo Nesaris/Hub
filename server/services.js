@@ -1,4 +1,5 @@
 // Instances de services : installation locale (compose), connexion distante, santé, suppression.
+import { categorieDe } from './categories.js';
 import { reglageCourriel, smtpPourService } from './courriel.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -485,7 +486,7 @@ export class Services {
     const cfg = Object.fromEntries(Object.entries(inst.config).map(([k, v]) => [k, sk.has(k) ? (v ? '••• défini' : '') : v]));
     const { manifest: m } = inst;
     return { id: inst.id, extId: inst.ext_id, name: inst.name, mode: inst.mode, url: inst.url, status: inst.status, statusDetail: inst.status_detail, version: inst.version, miseAJour: this.versionDisponible(inst) || (this.imagesNeuves?.has(inst.id) ? inst.version : null), remplacePar: this.remplacePar(inst), imageNeuve: !this.versionDisponible(inst) && !!this.imagesNeuves?.has(inst.id), created: inst.created, providers: inst.providers, config: cfg, open: openAddresses(inst, { exposition: this.expositionDe(inst), machine: this.db.setting('adresse_machine', ''), publiee: this.connexions?.publications()[inst.id] || '' }), exposition: inst.mode === 'remote' ? null : this.expositionDe(inst),
-      ext: { name: m.name, icon: m.icon, description: m.description, capabilities: m.capabilities, counts: { triggers: m.triggers.length, actions: m.actions.length, probes: m.probes.length } } };
+      ext: { name: m.name, icon: m.icon, description: m.description, categorie: categorieDe(m), capabilities: m.capabilities, counts: { triggers: m.triggers.length, actions: m.actions.length, probes: m.probes.length } } };
   }
 
   progress(instId, step, state = 'ok', extra = {}) {
