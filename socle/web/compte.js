@@ -427,8 +427,8 @@ export function porte({ api, service, marque = null, sousTitre = '', decor = 'gi
     const fermer = () => { givre?.arreter(); racine.remove(); };
 
     const entete = (etapes = 0, courante = 0) => enGivre
-      // Givre : la marque sur une ligne, comme la maquette ; le thème suit le système.
-      ? h('div', { class: 'whead' }, h('div', { class: 'brand-g' }, h('span', { class: 'g' }, marque ? marque.cloneNode(true) : icone('bouclier', 18)), h('span', { text: service })),
+      // Givre : la marque sur une ligne, comme la maquette ; à droite, clair ou sombre (le système décide tant qu'on n'a rien choisi).
+      ? h('div', { class: 'whead' }, h('div', { class: 'brand-g' }, h('span', { class: 'g' }, marque ? marque.cloneNode(true) : icone('bouclier', 18)), h('span', { text: service }), basculeTheme()),
         etapes > 1 ? h('div', { class: 'steps', 'aria-hidden': 'true' }, Array.from({ length: etapes }, (_, i) => h('i', { class: i < courante ? 'done' : i === courante ? 'now' : '' }))) : null)
       : h('div', { class: 'whead' },
       h('div', { class: 'brand' }, h('div', { class: 'g' }, marque ? marque.cloneNode(true) : icone('bouclier', 18)),

@@ -1034,6 +1034,12 @@ html[data-gamme="lavande"] .fenetre-disposition{background:var(--l-verre);backdr
 .porte.givre .brand-g{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--ink)}
 .porte.givre .brand-g .g{width:22px;height:22px;display:flex;align-items:center;justify-content:center;flex:none;color:var(--ink)}
 .porte.givre .brand-g .g svg,.porte.givre .brand-g .g img{width:22px;height:22px}
+/* clair ou sombre : un petit bouton de verre au bout de la ligne de marque */
+:root .porte.givre .brand-g .bascule-theme{margin-left:auto;width:32px;height:32px;min-height:32px;padding:0;border-radius:10px;display:grid;place-items:center;
+  color:var(--muted);background:var(--g-alt);border:1px solid var(--hair);cursor:pointer;transition:color .2s,background .2s}
+:root .porte.givre .brand-g .bascule-theme:hover{color:var(--ink);background:var(--g-alt-survol)}
+:root .porte.givre .brand-g .bascule-theme svg{width:16px;height:16px}
+.porte.givre.fin .bascule-theme{visibility:hidden}
 .porte.givre .steps{margin:18px 0 0}
 .porte.givre h1{font-size:25px;line-height:1.15;letter-spacing:-.02em;font-weight:600;margin:20px 0 4px}
 .porte.givre .sub{margin:0 0 22px;color:var(--muted);font-size:14px;max-width:none}
@@ -1045,6 +1051,13 @@ html[data-gamme="lavande"] .fenetre-disposition{background:var(--l-verre);backdr
 .porte.givre .field::placeholder{color:var(--g-place)}
 :root .porte.givre .field:hover{background:var(--g-survol)}
 :root .porte.givre .field:focus{border-color:var(--accent);background:var(--g-focus);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 16%,transparent)}
+/* champs remplis par le navigateur : pas de jaune, la vitre reste de la couleur du thème */
+:root .porte.givre{--g-rempli:#eef5fb;color-scheme:light}
+:root .porte.givre.nuit{--g-rempli:#15263a;color-scheme:dark}
+:root .porte.givre .field:-webkit-autofill{-webkit-text-fill-color:var(--ink);caret-color:var(--ink);box-shadow:0 0 0 60px var(--g-rempli) inset;transition:background-color 600000s 0s}
+:root .porte.givre .field:autofill{box-shadow:0 0 0 60px var(--g-rempli) inset;filter:none}
+:root .porte.givre .field:-webkit-autofill:focus{box-shadow:0 0 0 60px var(--g-rempli) inset,0 0 0 4px color-mix(in srgb,var(--accent) 16%,transparent)}
+:root .porte.givre .field:autofill:focus{box-shadow:0 0 0 60px var(--g-rempli) inset,0 0 0 4px color-mix(in srgb,var(--accent) 16%,transparent)}
 :root .porte.givre .codes input{background:var(--well);border-color:var(--hair);border-radius:13px}
 .porte.givre .in{position:relative}
 .porte.givre .in .field{padding-right:48px}

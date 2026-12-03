@@ -243,6 +243,9 @@ export function poserGivre(porte, carte, { donnees = '/socle/givre-mains.json' }
   }
 
   let pal = PALETTES.jour, nuit = null;
+  // Un choix clair ou sombre se voit tout de suite, sans attendre la prochaine vérification.
+  const surTheme = new MutationObserver(() => { nuit = null; });
+  surTheme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   function peindre(t) {
     if (image % 30 === 0 || nuit === null) { const n = sombre(); if (n !== nuit) { nuit = n; pal = n ? PALETTES.nuit : PALETTES.jour; porte.classList.toggle('nuit', n); } }
     fond.useProgram(FOND.p);
@@ -284,7 +287,7 @@ export function poserGivre(porte, carte, { donnees = '/socle/givre-mains.json' }
     /** Les deux mains se touchent (connexion aboutie), ou se séparent. */
     toucher(oui = true) { contactVise = oui ? 1 : 0; eveil = 500; },
     arreter() {
-      arrete = true; suivi.disconnect();
+      arrete = true; suivi.disconnect(); surTheme.disconnect();
       removeEventListener('pointermove', bouge); document.removeEventListener('pointerleave', sort); removeEventListener('resize', redimensionner);
       fond.getExtension('WEBGL_lose_context')?.loseContext(); gl.getExtension('WEBGL_lose_context')?.loseContext();
     },

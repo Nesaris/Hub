@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.27.2",
+    "date": "2026-12-03",
+    "points": [
+      "Page de connexion givrée : un bouton clair / sombre en haut à droite de la vitre ; le choix est retenu, sinon le thème suit le système.",
+      "Les champs remplis automatiquement par le navigateur ne virent plus au jaune : ils gardent la teinte de la vitre."
+    ]
+  },
+  {
     "version": "0.27.1",
     "date": "2026-12-03",
     "points": [
