@@ -1,9 +1,16 @@
 [
   {
+    "version": "0.27.1",
+    "date": "2026-12-03",
+    "points": [
+      "La rubrique « Machines » s’appelle désormais « Gestion » (NEXARC, ProxLab)."
+    ]
+  },
+  {
     "version": "0.27.0",
     "date": "2026-12-03",
     "points": [
-      "Extensions rangées par rubrique (Réseau, Sécurité, IA, Machines, Messagerie, Divers) dans le catalogue et dans « Mes services », avec une barre pour filtrer.",
+      "Extensions rangées par rubrique (Réseau, Sécurité, IA, Gestion, Messagerie, Divers) dans le catalogue et dans « Mes services », avec une barre pour filtrer.",
       "Un manifeste peut nommer sa rubrique (nouveau champ « category ») ; sinon le Hub la déduit de ce que l’extension fournit."
     ]
   },

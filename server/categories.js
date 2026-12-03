@@ -5,7 +5,7 @@ export const CATEGORIES = [
   { id: 'reseau', nom: 'Réseau' },
   { id: 'securite', nom: 'Sécurité' },
   { id: 'ia', nom: 'IA' },
-  { id: 'machines', nom: 'Machines' },
+  { id: 'gestion', nom: 'Gestion' },
   { id: 'messagerie', nom: 'Messagerie' },
   { id: 'divers', nom: 'Divers' },
 ];
@@ -14,11 +14,11 @@ const PAR_CAPACITE = [
   [/^security\./, 'securite'],
   [/^(llm|models|memory|voice)\./, 'ia'],
   [/^(network|edge)\./, 'reseau'],
-  [/^(fleet|virt|containers)\./, 'machines'],
+  [/^(fleet|virt|containers)\./, 'gestion'],
   [/^(mail|tickets|chat)\./, 'messagerie'],
 ];
 // Celles dont les capacités ne disent rien (ou pas assez).
-const PAR_ID = { muxai: 'ia', dialekt: 'ia', codvault: 'securite', 'docker-control': 'machines' };
+const PAR_ID = { muxai: 'ia', dialekt: 'ia', codvault: 'securite', 'docker-control': 'gestion' };
 
 export function categorieDe(m = {}) {
   if (CATEGORIES.some(c => c.id === m.category)) return m.category;

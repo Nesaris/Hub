@@ -2851,12 +2851,12 @@ test('première installation : un port d’hôte choisi par le Hub et déjà pri
 
 test('rubriques : celle du manifeste d’abord, sinon déduite de ce que l’extension fournit, sinon Divers', async () => {
   const { categorieDe, CATEGORIES } = await import('../server/categories.js');
-  assert.deepEqual(CATEGORIES.map(c => c.id), ['reseau', 'securite', 'ia', 'machines', 'messagerie', 'divers']);
+  assert.deepEqual(CATEGORIES.map(c => c.id), ['reseau', 'securite', 'ia', 'gestion', 'messagerie', 'divers']);
   assert.equal(categorieDe({ id: 'x', category: 'ia', capabilities: { provides: ['network.scan'] } }), 'ia', 'le manifeste l’emporte');
   assert.equal(categorieDe({ id: 'x', category: 'inventee', capabilities: { provides: ['network.scan'] } }), 'reseau', 'une rubrique inconnue est ignorée');
   assert.equal(categorieDe({ id: 'ollama', capabilities: { provides: ['llm.chat'] } }), 'ia');
   assert.equal(categorieDe({ id: 'vigie', capabilities: { provides: ['security.audit'] } }), 'securite');
-  assert.equal(categorieDe({ id: 'proxlab', capabilities: { provides: ['virt.inventory', 'alerts.source'] } }), 'machines');
+  assert.equal(categorieDe({ id: 'proxlab', capabilities: { provides: ['virt.inventory', 'alerts.source'] } }), 'gestion');
   assert.equal(categorieDe({ id: 'nesmail', capabilities: { provides: ['tickets.source', 'mail.send'] } }), 'messagerie');
   assert.equal(categorieDe({ id: 'muxai', capabilities: { provides: [] } }), 'ia', 'extension connue sans capacité parlante');
   assert.equal(categorieDe({ id: 'autre', capabilities: { provides: ['alerts.source'] } }), 'divers');

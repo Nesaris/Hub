@@ -56,7 +56,7 @@
       }
     },
     "category": {
-      "enum": ["reseau", "securite", "ia", "machines", "messagerie", "divers"],
+      "enum": ["reseau", "securite", "ia", "gestion", "messagerie", "divers"],
       "description": "Rubrique du catalogue et de « Mes services ». Absente, le Hub la déduit de ce que l'extension fournit."
     },
     "site": {
