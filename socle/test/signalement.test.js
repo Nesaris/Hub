@@ -32,13 +32,17 @@ test('codes d’erreur : un code stable par lieu, une référence pour l’inter
   const { execFileSync } = await import('node:child_process');
   const fs = await import('node:fs');
   const ligne = motif => fs.readFileSync(new URL('./banc.js', import.meta.url), 'utf8').split('\n').findIndex(l => l.includes(motif)) + 1;
+  // Le lieu est relatif au dossier d'où le service est lancé (le socle seul, ou le service qui l'embarque).
+  const { default: path } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const banc = path.relative(process.cwd(), fileURLToPath(new URL('./banc.js', import.meta.url))).split(path.sep).join('/');
   // Un processus, un service : le dernier socle monté pose le préfixe et le formulaire.
   const avec = await monterBanc({ env: { SOCLE_SUPPORT: 'https://support.exemple.org' }, version: '1.2.3', nouveautes: [{ version: '1.2.3', points: ['Essai.'] }] });
   after(() => avec.fermer());
   // Refus du socle appelé par le service : le lieu est la ligne du service qui l'a demandé.
   const r = await avec.client().get('/api/lecture');
   assert.equal(r.status, 401);
-  assert.equal(r.json.code, codeErreur('ESSA', 401, `test/banc.js:${ligne("'/api/lecture'")}`));
+  assert.equal(r.json.code, codeErreur('ESSA', 401, `${banc}:${ligne("'/api/lecture'")}`));
   assert.match(r.json.code, /^ESSA-401-[A-Z2-9]{5}$/);
   assert.equal(r.json.ref, undefined, 'un refus ordinaire n’a pas de référence');
   assert.equal((await avec.client().get('/api/lecture')).json.code, r.json.code, 'même lieu, même code');
@@ -52,7 +56,7 @@ test('codes d’erreur : un code stable par lieu, une référence pour l’inter
   assert.equal(p.status, 500);
   {
     assert.match(p.json.error, /^Erreur interne \(réf\. [\w-]+\)\.$/);
-    assert.equal(p.json.code, codeErreur('ESSA', 500, `test/banc.js:${ligne("throw new Error('panne simulée')")}`));
+    assert.equal(p.json.code, codeErreur('ESSA', 500, `${banc}:${ligne("throw new Error('panne simulée')")}`));
     assert.ok(p.json.ref && new URL(p.json.signaler).searchParams.get('ref') === p.json.ref);
     assert.doesNotMatch(JSON.stringify(p.json), /banc\.js|at |panne simulée/);
   }
@@ -63,7 +67,7 @@ test('codes d’erreur : un code stable par lieu, une référence pour l’inter
   assert.match(sansLien.json.code, /^ESSA-401-/);
   assert.equal(sansLien.json.signaler, undefined);
   // L'outil retrouve la ligne depuis le dépôt.
-  const sortie = execFileSync(process.execPath, ['outils/code-erreur.mjs', r.json.code], { cwd: new URL('..', import.meta.url), encoding: 'utf8' });
-  assert.match(sortie, new RegExp(`test/banc\\.js:${ligne("'/api/lecture'")}`));
+  const sortie = execFileSync(process.execPath, [fileURLToPath(new URL('../outils/code-erreur.mjs', import.meta.url)), r.json.code], { encoding: 'utf8' });
+  assert.ok(sortie.includes(`${banc}:${ligne("'/api/lecture'")}`), sortie);
   assert.equal(empreinteLieu('a.js:1').length, 5);
 });
