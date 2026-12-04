@@ -18,6 +18,12 @@ import { champsIA } from './choix-ia.js';
 const PREFIXES = ['hubia:', 'pub:', 'route:', 'iasvc:', 'tunnel:', 'alertes:', 'courriel:'];
 const lien = (id, name, params, extra = {}) => ({ id, type: 'core.link', name: String(name).slice(0, 80), params, ...extra });
 const hoteDe = u => { try { return new URL(u).host; } catch { return String(u || ''); } };
+// Un lien posé par le Hub entre deux services : « consommateur:capacité:fournisseur ».
+const CLE_CAPACITE = /^(i_[\w-]+):([a-z][\w.]*):(i_[\w-]+)$/;
+// Un lien rangé par le Hub (« X / Liens ») ou resté à la racine peut être
+// déplacé ; un lien que quelqu'un a mis ailleurs reste où on l'a mis.
+const deplacable = dossier => !dossier || / \/ Liens$/.test(dossier);
+const queDesLiens = graph => (graph?.nodes || []).length > 0 && graph.nodes.every(n => n.type === 'core.link');
 
 export class LiensHub {
   constructor({ db, store, services, ai = null, audit = null, connexions = null }) { Object.assign(this, { db, store, services, ai, audit, connexions }); this.file = Promise.resolve(); this.minuteur = null; }
@@ -140,7 +146,52 @@ export class LiensHub {
       if (range && v.dossier) { try { this.store.ranger([{ id: workflow.id, dossier: v.dossier }], acteur); } catch { /* reste à la racine */ } }
       faits.push(`créé ${v.cle}`);
     }
+    faits.push(...await this.entretenir(voulus, acteur));
     if (faits.length) this.audit?.write(acteur, 'liens.hub', null, { changements: faits.slice(0, 20) });
+    return faits;
+  }
+
+  /**
+   * Les liens suivent les services : un service remplacé par un autre sous le
+   * même identifiant, ou renommé, ne laisse ni lien périmé ni dossier au nom
+   * d'avant. Un lien de capacité dont un bout est parti, ou que le service ne
+   * demande plus, est retiré ; les autres sont renommés et rangés dans le
+   * dossier « <service> / Liens » de celui qui s'en sert.
+   */
+  async entretenir(voulus, acteur) {
+    const faits = [], tous = this.services.list();
+    const parId = new Map(tous.map(i => [i.id, i]));
+    const nomDossier = inst => `${inst.manifest?.name || inst.name} / Liens`;
+    const range = this.store.list().some(x => x.dossier);
+    const ranger = [];
+    for (const r of this.db.all("SELECT id, auto_key, dossier FROM workflows WHERE origin='Auto' AND auto_key IS NOT NULL")) {
+      const cle = r.auto_key;
+      const v = voulus.get(cle);
+      if (v) { if (range && v.dossier && deplacable(r.dossier) && r.dossier !== v.dossier) ranger.push({ id: r.id, dossier: v.dossier }); continue; }
+      const ia = /^ia:(i_[\w-]+)$/.exec(cle);
+      if (ia) { const inst = parId.get(ia[1]); if (inst && range && deplacable(r.dossier) && r.dossier !== nomDossier(inst)) ranger.push({ id: r.id, dossier: nomDossier(inst) }); continue; }
+      const m = CLE_CAPACITE.exec(cle);
+      if (!m) continue;
+      const w = this.store.get(r.id);
+      if (!queDesLiens(w.graph)) continue;
+      const [, idConso, cap, idFourn] = m;
+      const conso = parId.get(idConso), fourn = parId.get(idFourn);
+      const cc = conso?.manifest?.capabilities || {}, pc = fourn?.manifest?.capabilities || {};
+      const veut = conso && [...(cc.requires || []), ...(cc.accepts || []), ...(conso.manifest.autoWorkflows || []).map(a => a.when)].includes(cap);
+      if (!conso || !fourn || !veut || !(pc.provides || []).includes(cap)) { await this.store.remove(r.id, acteur); faits.push(`retiré ${cle}`); continue; }
+      const nom = `${conso.name} utilise ${cap} de ${fourn.name}`;
+      const graph = { nodes: [
+        { id: 'p', type: 'core.link', name: `${fourn.name} fournit ${cap}`, instanceId: fourn.id, params: { note: `${fourn.manifest.name} fournit ${cap}` }, x: 360, y: 200 },
+        { id: 'c', type: 'core.link', name: `${conso.name} l’utilise`, instanceId: conso.id, params: { note: `${conso.manifest.name} utilise ${cap}` }, x: 660, y: 200 },
+      ], edges: [{ from: 'p', port: 'main', to: 'c' }] };
+      const empreinte = g => JSON.stringify(g.nodes.map(n => [n.name, n.instanceId || null, n.params?.note]));
+      if (w.name !== nom || empreinte(w.graph) !== empreinte(graph)) {
+        await this.store.update(r.id, { name: w.name === nom ? nom : this.store.nomLibre(nom), graph }, acteur);
+        faits.push(`renommé ${cle}`);
+      }
+      if (range && deplacable(r.dossier) && r.dossier !== nomDossier(conso)) ranger.push({ id: r.id, dossier: nomDossier(conso) });
+    }
+    if (ranger.length) { this.store.ranger(ranger, acteur); faits.push(`${ranger.length} rangé(s)`); }
     return faits;
   }
 }

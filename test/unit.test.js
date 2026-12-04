@@ -2881,3 +2881,40 @@ test('rubriques : celle du manifeste d’abord, sinon déduite de ce que l’ext
   assert.equal(categorieDe({ id: 'autre', capabilities: { provides: ['alerts.source'] } }), 'divers');
   assert.equal(categorieDe(), 'divers');
 });
+
+test('liens : un service remplacé ou renommé ne laisse ni lien périmé ni dossier d’avant', async () => {
+  const { LiensHub } = await import('../server/liens-hub.js');
+  const inst = (id, name, nomM, caps) => ({ id, name, manifest: { name: nomM, capabilities: caps, autoWorkflows: [] } });
+  const services = [
+    inst('i_aaaa', 'muxai', 'MuxAI', { accepts: ['llm.chat'] }),          // a pris l'identifiant de l'ancien Oracle AI
+    inst('i_syn0', 'synapse', 'SYNAPSE', { provides: ['memory.learn', 'memory.brief'] }),
+    inst('i_nexa', 'nexarc', 'NEXARC', { requires: ['network.wake'] }),
+    inst('i_mapm', 'mapmylan', 'MapMyLAN', { provides: ['network.wake'] }),
+  ];
+  const lien2 = (fourn, conso) => ({ nodes: [{ id: 'p', type: 'core.link', name: `${fourn} fournit`, instanceId: 'x' }, { id: 'c', type: 'core.link', name: `${conso} l’utilise` }], edges: [] });
+  const wfs = new Map([
+    ['w1', { id: 'w1', origin: 'Auto', auto_key: 'i_aaaa:memory.learn:i_syn0', dossier: 'Oracle AI / Liens', name: 'oracle utilise memory.learn de synapse', graph: lien2('synapse', 'oracle') }],
+    ['w2', { id: 'w2', origin: 'Auto', auto_key: 'i_nexa:network.wake:i_mapm', dossier: null, name: 'nexarc utilise network.wake de mapmylan', graph: lien2('mapmylan', 'nexarc') }],
+    ['w3', { id: 'w3', origin: 'Auto', auto_key: 'pub:i_aaaa', dossier: 'Oracle AI / Liens', name: 'muxai publié', graph: lien2('relay', 'muxai') }],
+    ['w4', { id: 'w4', origin: 'Auto', auto_key: 'i_nexa:network.wake:i_mapm2', dossier: 'Mes favoris', name: 'à moi', graph: lien2('a', 'b') }],
+    ['w5', { id: 'w5', origin: 'Auto', auto_key: 'i_mapm:memory.brief:i_syn0', dossier: 'Mes favoris', name: 'mapmylan utilise memory.brief de synapse', graph: lien2('synapse', 'mapmylan') }],
+  ]);
+  services[3].manifest.capabilities.requires = ['memory.brief'];
+  const faits = [];
+  const store = {
+    list: () => [...wfs.values()], get: id => wfs.get(id), nomLibre: n => n,
+    remove: async id => { wfs.delete(id); faits.push(['retiré', id]); },
+    update: async (id, { name, graph }) => { Object.assign(wfs.get(id), { name, graph }); },
+    ranger: aff => { for (const a of aff) wfs.get(a.id).dossier = a.dossier; },
+  };
+  const db = { all: () => [...wfs.values()].map(({ id, auto_key, dossier }) => ({ id, auto_key, dossier })) };
+  const l = new LiensHub({ db, store, services: { list: () => services } });
+  const voulus = new Map([['pub:i_aaaa', { cle: 'pub:i_aaaa', dossier: 'MuxAI / Liens' }]]);
+  await l.entretenir(voulus, 'essai');
+  assert.ok(!wfs.has('w1'), 'MuxAI ne demande pas memory.learn : le lien de l’ancien service part');
+  assert.equal(wfs.get('w2').dossier, 'NEXARC / Liens', 'un lien resté à la racine rejoint son service');
+  assert.equal(wfs.get('w2').name, 'nexarc utilise network.wake de mapmylan');
+  assert.equal(wfs.get('w3').dossier, 'MuxAI / Liens', 'le dossier suit le nom actuel du service');
+  assert.ok(!wfs.has('w4'), 'un fournisseur disparu : lien retiré');
+  assert.equal(wfs.get('w5').dossier, 'Mes favoris', 'un lien rangé à la main reste où on l’a mis');
+});

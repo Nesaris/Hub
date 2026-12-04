@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.31.0",
+    "date": "2026-12-04",
+    "points": [
+      "Workflows : les liens suivent les services. Un service remplacé ou renommé ne laisse plus de lien périmé ni de dossier au nom d’avant ; un lien resté à la racine rejoint « <service> / Liens » ; un lien que le service ne demande plus est retiré. Un lien rangé à la main reste où il est."
+    ]
+  },
+  {
     "version": "0.30.0",
     "date": "2026-12-04",
     "points": [
