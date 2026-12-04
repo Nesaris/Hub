@@ -96,12 +96,33 @@ const depuis = t => {
   return quand(t);
 };
 
+// La dernière erreur rendue par le serveur : son code, sa référence et le lien
+// de signalement. Le toast d'erreur qui la suit les montre — sans que chaque
+// écran ait à les passer. Un client HTTP à soi la note par noterErreur().
+let derniereErreur = null;
+// Erreurs de saisie : le message suffit, rien à signaler.
+const SANS_SIGNALEMENT = new Set([400, 401, 422, 429]);
+const routeNeutre = chemin => String(chemin || '').split('?')[0].split('/').map(p => (/\d/.test(p) && p.length >= 6) || p.length > 40 ? ':id' : p).join('/').slice(0, 120);
+export function noterErreur(json, status, { methode = '', chemin = '' } = {}) {
+  if (!json?.code) { derniereErreur = null; return null; }
+  let signaler = json.signaler || null;
+  if (signaler && chemin) { try { const u = new URL(signaler); u.searchParams.set('route', `${methode} ${routeNeutre(chemin)}`.trim()); signaler = u.href; } catch { signaler = null; } }
+  derniereErreur = { code: String(json.code).slice(0, 40), ref: json.ref ? String(json.ref).slice(0, 40) : null, signaler: SANS_SIGNALEMENT.has(status) ? null : signaler, message: json.error || '', t: Date.now() };
+  return derniereErreur;
+}
+
 let pileToasts;
 export function toast(message, mauvais = false) {
   if (!pileToasts) { pileToasts = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }); document.body.append(pileToasts); }
-  const t = h('div', { class: 'toast' + (mauvais ? ' bad' : ''), text: message });
+  // Un toast d'erreur juste après une réponse en erreur : son code, à copier, et de quoi la signaler.
+  const e = mauvais && derniereErreur && Date.now() - derniereErreur.t < 4000 ? derniereErreur : null;
+  if (e) derniereErreur = null;
+  const code = e ? h('button', { class: 'toast-code', type: 'button', title: 'Copier le code de l’erreur', text: e.ref ? `${e.code} · ${e.ref}` : e.code,
+    onclick: () => navigator.clipboard?.writeText(e.ref ? `${e.code} ${e.ref}` : e.code).then(() => { code.textContent = 'copié'; }, () => {}) }) : null;
+  const lien = e?.signaler ? h('a', { class: 'toast-lien', href: e.signaler, target: '_blank', rel: 'noopener noreferrer', text: 'Signaler' }) : null;
+  const t = h('div', { class: 'toast' + (mauvais ? ' bad' : '') + (e ? ' avec-code' : '') }, h('span', { text: message }), code || lien ? h('span', { class: 'toast-pied' }, code, lien) : null);
   pileToasts.append(t);
-  setTimeout(() => t.remove(), mauvais ? 7000 : 3800);
+  setTimeout(() => t.remove(), e ? 12000 : mauvais ? 7000 : 3800);
 }
 
 export function dialogue({ titre, texte, contenu = [], boutons = [], large = false, liste = false }) {
@@ -170,6 +191,8 @@ export class Api {
     if (!r.ok) {
       const e = new Error(json?.error || `Erreur ${r.status}`);
       e.status = r.status; e.details = json?.details;
+      const n = noterErreur(json, r.status, { methode, chemin });
+      if (n) { e.code = n.code; e.ref = n.ref; e.signaler = n.signaler; }
       throw e;
     }
     return json;

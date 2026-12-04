@@ -6,6 +6,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { ErreurHttp } from './outils.js';
 import { requeteCourante } from './requete.js';
+import { reperes } from './codes.js';
 
 // mandataires de confiance
 // Seuls les relais listés (SOCLE_PROXYS, en CIDR) peuvent dire qui est le
@@ -167,8 +168,11 @@ export function repondreJson(res, status, corps, entetes = {}) {
   res.end(s);
 }
 
-// Le client ne voit qu'un message générique et un numéro à citer ; le détail
-// reste dans le journal du serveur.
+// Le client ne voit qu'un message, un code et, pour une erreur interne, une
+// référence à citer ; le détail (lieu, pile) reste dans le journal du serveur.
+// Le code (codes.js) dit d'où vient le refus sans le montrer : qui a le dépôt
+// retrouve la ligne. Le lien « signaler » ouvre le formulaire de support avec
+// le service, sa version, le code et la référence déjà remplis.
 let internes = 0;
 export const erreursInternes = () => internes;
 
@@ -177,16 +181,20 @@ export function repondreErreur(res, e, { journal = console } = {}) {
   // 502, 503 et 504 levés en ErreurHttp portent un message écrit pour l'utilisateur
   // (relais SMTP, service amont injoignable) : il passe tel quel, et reste journalisé.
   if (e instanceof ErreurHttp && [502, 503, 504].includes(status)) {
-    journal.warn?.(`[amont ${status}] ${String(e.message).slice(0, 300)}`);
-    return repondreJson(res, status, { error: e.message, ...(e.details ? { details: e.details } : {}) });
+    const ref = requeteCourante() || crypto.randomBytes(4).toString('hex');
+    const r = reperes(e, status, ref);
+    journal.warn?.(`[${r.code} ${ref}] amont ${status} (${r.lieu || '?'}) ${String(e.message).slice(0, 300)}`);
+    return repondreJson(res, status, { error: e.message, code: r.code, ref, ...(r.signaler ? { signaler: r.signaler } : {}), ...(e.details ? { details: e.details } : {}) });
   }
   if (status >= 500) {
     internes++;
     const ref = requeteCourante() || crypto.randomBytes(4).toString('hex');
-    journal.error?.(`[${ref}]`, e?.stack || e);
-    return repondreJson(res, 500, { error: `Erreur interne (réf. ${ref}).` });
+    const r = reperes(e, 500, ref);
+    journal.error?.(`[${r.code} ${ref}] ${r.lieu || '?'}`, e?.stack || e);
+    return repondreJson(res, 500, { error: `Erreur interne (réf. ${ref}).`, code: r.code, ref, ...(r.signaler ? { signaler: r.signaler } : {}) });
   }
-  repondreJson(res, status, { error: e.message, ...(e.details ? { details: e.details } : {}) });
+  const r = reperes(e, status);
+  repondreJson(res, status, { error: e.message, code: r.code, ...(r.signaler ? { signaler: r.signaler } : {}), ...(e.details ? { details: e.details } : {}) });
 }
 
 // fichiers statiques

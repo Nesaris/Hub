@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.32.0",
+    "date": "2026-12-04",
+    "points": [
+      "Codes d’erreur : chaque erreur porte un code court (service, statut, endroit du code) ; une erreur interne, une référence en plus, retrouvable dans le journal. Le message d’erreur montre le code, à copier, et un bouton « Signaler » qui préremplit le formulaire avec le code, la référence et la route : l’IA qui corrige va droit à la ligne.",
+      "Pour retrouver la ligne d’un code : node socle/outils/code-erreur.mjs HUB-500-XXXXX (avec l’étiquette de la version en second argument)."
+    ]
+  },
+  {
     "version": "0.31.0",
     "date": "2026-12-04",
     "points": [

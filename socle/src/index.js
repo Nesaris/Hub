@@ -9,6 +9,7 @@ import { Limiteur } from './limiteur.js';
 import { Comptes } from './comptes.js';
 import { Portail } from './portail.js';
 import { GAMMES, DISPOSITIONS, definirDisposition, listeConfiance } from './http.js';
+import { definirCodes } from './codes.js';
 import { Postier, adresseValide } from './courriel.js';
 import { notificateur } from './notifications.js';
 import { Vigie } from './vigie.js';
@@ -19,6 +20,7 @@ import { Nouveautes } from './nouveautes.js';
 export * from './http.js';
 export * from './outils.js';
 export { valider } from './schema.js';
+export { codeErreur, empreinteLieu, lieuDe, prefixeService, definirCodes } from './codes.js';
 export { lireConfig } from './config.js';
 export { Comptes, POLITIQUE_DEFAUT } from './comptes.js';
 export { Portail, appareilDe } from './portail.js';
@@ -135,6 +137,7 @@ export async function demarrerSocle({ service, db, dossier, env = process.env, l
     courriel: postier ? { postier } : null, urlPublique: cfg.urlPublique, contactSecurite: cfg.contactSecurite || service.contactSecurite || null,
     jetonAdminHub: cfg.jetonAdminHub || null, support: cfg.support || null, version: version || assistant?.version || null,
   });
+  definirCodes({ service: service.id, signalement: () => portail.lienSignalement() });
   if (nouveautes) portail.nouveautes = new Nouveautes({ db, version: version || assistant?.version, liste: nouveautes });
   if (assistant) {
     portail.assistant = new Assistant({
