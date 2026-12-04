@@ -2,7 +2,6 @@
 import { ajouterPictos, icone } from '/socle/compte.js';
 
 export const P = {
-  labo:'<path d="M9.5 3.5h5M10.5 3.5v6L5 18.6a1.5 1.5 0 0 0 1.3 2.1h11.4a1.5 1.5 0 0 0 1.3-2.1L13.5 9.5v-6"/><path d="M7.4 15h9.2"/>',
   overview:'<rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2.2"/><rect x="13" y="13" width="7.5" height="7.5" rx="2.2"/>',
   map:'<circle cx="12" cy="5.5" r="2.5"/><circle cx="5.5" cy="18" r="2.5"/><circle cx="18.5" cy="18" r="2.5"/><path d="M10.2 7.4 7 15.7M13.8 7.4 17 15.7M8 18h8"/>',
   devices:'<rect x="3.5" y="4" width="17" height="6" rx="2"/><rect x="3.5" y="14" width="17" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/>',

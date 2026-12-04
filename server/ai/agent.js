@@ -12,7 +12,7 @@ import { champsIA, etatIA, modeleCite, cleModele, valeurLocale, utiliseLocal } f
 import { LIBELLES as LIBELLES_HUB } from '../acces-hub.js';
 import { construire as construireWidget, devine as devineWidgets, enTexte as widgetEnTexte, enPhrase as widgetEnPhrase, TYPES as WIDGETS } from './widgets.js';
 // Les pages de l'interface, telles que le menu les montre : l'assistant ne cite que celles-là.
-const PAGES_HUB = 'Vue d’ensemble, Sondes, Liens, Connexions, Extensions, Workflows, Comptes services, Clés & API, Assistant, Journal, Thème, Labo (maquettes de design, administrateurs), Réglages (sections : Exposition des services, Courriel des comptes, Connexions IA, Autonomie de l’assistant, Jetons d’accès, Variables, Destinations internes, Coupure d’urgence), Sécurité, Comptes du Hub';
+const PAGES_HUB = 'Vue d’ensemble, Sondes, Liens, Connexions, Extensions, Workflows, Comptes services, Clés & API, Assistant, Journal, Thème, Réglages (sections : Exposition des services, Courriel des comptes, Connexions IA, Autonomie de l’assistant, Jetons d’accès, Variables, Destinations internes, Coupure d’urgence), Sécurité, Comptes du Hub';
 
 /* Les IA que le Hub sait brancher, et où : de quoi répondre à « je peux
    mettre OpenAI ? » sans deviner. */

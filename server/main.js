@@ -27,7 +27,6 @@ import { Mesures } from './mesures.js';
 import { Secrets } from './secrets.js';
 import { poserFuseau } from './manifest/template.js';
 import { Logos } from './logos.js';
-import { Labo } from './labo.js';
 import { Voix } from './voix.js';
 import { Memoire } from './ai/memoire.js';
 import { CerveauHub } from './ai/cerveau.js';
@@ -157,7 +156,6 @@ export async function buildHub({ dbFile = path.join(config.dataDir, 'hub.db'), d
   // Les images de l'ancienne page Paiements, si elle a servi : elles partent avec elle.
   try { fs.rmSync(path.join(dataDir, 'cartes'), { recursive: true, force: true }); } catch { /* rien à retirer */ }
   const logos = new Logos({ dir: path.join(dataDir, 'logos') });
-  const labo = new Labo(path.join(dataDir, 'labo'));
   const memoire = new Memoire({ services, runtime, audit, db });
   const cerveau = new CerveauHub({ services, runtime, store, db, ai });
   const journal = new JournalHub({ bus, services, runtime });
@@ -167,7 +165,7 @@ export async function buildHub({ dbFile = path.join(config.dataDir, 'hub.db'), d
   // Les alertes du Hub sur Telegram ; un bouton reçu pendant une écoute de l'assistant leur revient.
   const alertes = new Alertes({ db, bus, audit, services, ai, agent });
   agent.surRappel = cq => (String(cq?.data || '').startsWith('ia:') ? hub.bots.rappel(cq) : alertes.rappel(cq));
-  const hub = { db, bus, vault, audit, socle, jetons, registry, adaptation, destinations, services, runtime, store, capabilities, ai, engine, triggers, probes, mesures, agent, accounts, connexions, secrets, memoire, logos, labo, voix, cerveau, journal, alertes, liens };
+  const hub = { db, bus, vault, audit, socle, jetons, registry, adaptation, destinations, services, runtime, store, capabilities, ai, engine, triggers, probes, mesures, agent, accounts, connexions, secrets, memoire, logos, voix, cerveau, journal, alertes, liens };
   const router = new Router();
   registerRoutes(router, hub);
   hub.router = router;
