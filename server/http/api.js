@@ -1,4 +1,5 @@
 // Routes de l'API REST.
+import { lireSupport, poserSupport } from '../support.js';
 import { CATEGORIES as RUBRIQUES, categorieDe } from '../categories.js';
 import { sse } from './server.js';
 import { aTraiter } from '../a-traiter.js';
@@ -294,6 +295,13 @@ export function registerRoutes(routeur, h) {
   r.put('/api/bots-ia', ctx => h.bots.poser(ctx.body, ctx.user), { role: 'admin', renfort: true });
   r.get('/api/courriel', () => vueCourriel(db, h.vault), { role: 'admin' });
   r.put('/api/courriel', ctx => poserCourriel(db, h.vault, audit, ctx.body, ctx.user), { role: 'admin', renfort: true });
+  r.get('/api/support', () => ({ url: lireSupport(db) }), { role: 'admin' });
+  r.put('/api/support', ctx => {
+    const r = poserSupport(db, audit, ctx.body.url, ctx.user);
+    // Le Hub aussi : sa page Sécurité renvoie au même formulaire, sans redémarrer.
+    if (h.socle?.portail) h.socle.portail.support = r.url || null;
+    return r;
+  }, { role: 'admin', renfort: true });
   r.get('/api/theme', vueTheme);
   r.put('/api/theme', ctx => {
     const { mode, commun, parService, disposition, dispositionParService } = ctx.body;

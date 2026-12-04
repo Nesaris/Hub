@@ -1944,6 +1944,7 @@ async function viewSettings(el, t) {
     session.role === 'admin' ? GET('/api/destinations') : null, session.role === 'admin' ? GET('/api/coupure') : null, session.role === 'admin' ? GET('/api/courriel') : null,
     session.role === 'admin' ? GET('/api/alertes').catch(() => null) : null]);
   const bia = session.role === 'admin' ? await GET('/api/bots-ia').catch(() => null) : null;
+  const sup = session.role === 'admin' ? await GET('/api/support').catch(() => null) : null;
   if (!alive(t)) return;
   const roleLbl = { config: 'assistant', workflows: 'workflows', embeddings: 'embeddings' };
   const AUTONOMIES = [['conseil', 'Conseil', 'L’assistant propose, tu fais toi-même.'], ['validation', 'Validation (recommandé)', 'Chaque plan attend ton clic.'], ['autonome', 'Autonome', 'Il fait seul ce qui se défait : créer, corriger, activer, tester, t’écrire sur tes canaux. Supprimer, installer, régler un service, et tout workflow qui envoie des données ailleurs attendent ton accord.']];
@@ -1979,6 +1980,16 @@ async function viewSettings(el, t) {
         <div class="fl"><label for="melPass">Mot de passe</label><input class="field mono" id="melPass" type="password" placeholder=${mel.relais.motdepasse ? 'inchangé' : ''} autocomplete="new-password"></div>
       </div>
       <div class="row"><button class="btn solid sm" id="melSave">Enregistrer</button><span class="mini" id="melRes">${mel.actif ? 'Relais configuré.' : 'Aucun relais : les liens se copient à la main.'}</span></div>
+    </div>
+  </div>` : ''}
+  ${sup ? html`<div class="card">
+    <div class="sec"><span class="itile key">${I('mail')}</span><div class="grow"><h2>Signalement des problèmes</h2>
+      <p>Le formulaire où l’on signale une panne, une faille ou une idée. La page Sécurité du Hub et de chaque service y renvoie, avec le nom et la version du service déjà remplis. Un service le reprend s’il n’a pas le sien, à son prochain redéploiement.</p></div></div>
+    <div class="pad">
+      <div class="fl"><label for="supUrl">Adresse du formulaire</label>
+        <input class="field mono" id="supUrl" type="url" value=${sup.url} placeholder="https://support.exemple.org" autocomplete="off" spellcheck="false">
+        <div class="help">En https://, sans « ? ». Vide : aucun lien.</div></div>
+      <div class="row"><button class="btn solid sm" id="supSave">Enregistrer</button><span class="mini" id="supRes"></span></div>
     </div>
   </div>` : ''}
   ${cp ? html`<div class="card">
@@ -2056,6 +2067,10 @@ async function viewSettings(el, t) {
       de: $('#melDe', el).value.trim(), utilisateur: $('#melUser', el).value.trim(), ...(pass ? { motdepasse: pass } : {}) } });
     $('#melPass', el).value = '';
     $('#melRes', el).textContent = r.actif ? 'Enregistré. Redéploie un service pour qu’il reprenne le relais.' : 'Enregistré.';
+  }).catch(fail);
+  if (sup) $('#supSave', el).onclick = e => pulse(e.currentTarget, async () => {
+    const r = await PUT('/api/support', { url: $('#supUrl', el).value.trim() });
+    $('#supRes', el).textContent = r.url ? 'Enregistré. Redéploie un service pour qu’il reprenne le lien.' : 'Enregistré : aucun lien.';
   }).catch(fail);
   $('#versIA', el).onclick = () => navigate('ia');
   $('#addJeton', el).onclick = () => modal({

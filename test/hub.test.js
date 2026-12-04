@@ -1942,6 +1942,8 @@ test('autorisation : chaque route balayée sans session, en lecture seule et en 
     'PUT /api/coupure',
     'GET /api/courriel',
     'PUT /api/courriel',
+    'GET /api/support',
+    'PUT /api/support',
     'PUT /api/connexions/domaines',
     'GET /api/alertes',
     'PUT /api/alertes',

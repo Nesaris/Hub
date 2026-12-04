@@ -35,6 +35,7 @@ const PICTOS = {
   cadenas: '<rect x="5" y="10.5" width="14" height="10" rx="2.4"/><path d="M8.3 10.5V7.8a3.7 3.7 0 0 1 7.4 0v2.7"/>',
   ecran: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/>',
   alerte: '<path d="M12 4 21 19.5H3z"/><path d="M12 10v4.2M12 17h.01"/>',
+  drapeau: '<path d="M6 20.5V4"/><path d="M6 4.5h11.5l-2.2 4.2 2.2 4.3H6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   corbeille: '<path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.9 12.2h9.2L17.5 7"/>',
   crayon: '<path d="m4.5 19.5 1-4 10-10 3 3-10 10z"/><path d="m13.5 7.5 3 3"/>',
@@ -1043,12 +1044,15 @@ export function pageSecurite(api, { service, confidentialite = null }) {
       })]),
       ligne('corbeille', 'Supprimer mon compte', c.role === 'admin' ? 'Possible s’il reste un autre administrateur actif' : 'Le compte, ses facteurs, ses appareils et ce que le service garde de lui', [action('Supprimer', 'flat danger', () => supprimerCompte(api, c))]));
 
+    // Le formulaire de support (SOCLE_SUPPORT, posé par le Hub), ouvert avec ce service et sa version.
+    const signaler = d.signaler ? h('div', { class: 'card' }, h('header', {}, h('h2', { text: 'Un problème ?' }), h('p', { text: 'Une panne, une faille, une idée : le formulaire de support s’ouvre avec le nom et la version de ce service déjà remplis.' })),
+      ligne('drapeau', 'Signaler un problème', `${service}, dans un nouvel onglet`, [h('a', { class: 'btn sm', href: d.signaler, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir le formulaire')])) : null;
     page.replaceChildren(...[
       h('div', { class: 'headrow' }, h('div', {}, h('h1', { class: 'title', text: 'Sécurité' }), h('p', { class: 'lede', text: `Connecté en tant que ${c.identifiant} (${c.role}). Chaque changement ici demande une confirmation récente et ferme tes autres sessions.` }))),
       d.modeHttp ? h('div', { class: 'note warn' }, icone('alerte'), h('div', { text: 'Mode HTTP : clés d’accès indisponibles et trafic non chiffré. Sers ce service en HTTPS pour sortir de ce mode.' })) : null,
       !d.modeHttp && d.sansCle ? h('div', { class: 'note' }, icone('cadenas'), h('div', { text: `Ouvert par son adresse : les clés d’accès ne peuvent ni servir ni se créer ici. Ouvre ${service} par son nom en HTTPS pour ${c.cle === 'ailleurs' && !d.cles.length ? 'créer ta clé' : 'les utiliser'}.` })) : null,
       // L'une sous l'autre : côte à côte, les appareils (souvent une ligne) s'étiraient jusqu'au bas des événements.
-      facteurs, courriel, sessions, alertes, donnees].filter(Boolean));
+      facteurs, courriel, sessions, alertes, donnees, signaler].filter(Boolean));
     if (d.alertes.some(a => !a.vue)) api.post('/api/compte/alertes/vues').catch(() => { /* restent « nouvelles » : rien d'autre à faire */ });
   }
   peindre();

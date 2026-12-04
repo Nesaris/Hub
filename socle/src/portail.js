@@ -27,11 +27,15 @@ const S = {
 };
 
 export class Portail {
-  constructor({ comptes, service, proxys, origines = [], jetonInstallation = null, journal = console, courriel = null, urlPublique = null, contactSecurite = null, jetonAdminHub = null }) {
+  constructor({ comptes, service, proxys, origines = [], jetonInstallation = null, journal = console, courriel = null, urlPublique = null, contactSecurite = null, jetonAdminHub = null, support = null, version = null }) {
     this.comptes = comptes;
     this.courriel = courriel; // { postier }, ou null sans relais SMTP
     this.urlPublique = urlPublique;
     this.contactSecurite = contactSecurite;
+    // Le formulaire de support (SOCLE_SUPPORT) et la version du service : le lien
+    // « Signaler un problème » part avec les deux, le formulaire les reprend.
+    this.support = support;
+    this.version = version;
     // Ce que le service ajoute à l'export des données d'un compte (ses tables).
     this.exporteur = null;
     // Un courriel de vérification coûte un envoi : cinq par heure, par compte et par adresse.
@@ -46,6 +50,14 @@ export class Portail {
     // les essais.
     this.jetonAdminHub = jetonAdminHub;
     this.essaisHub = new Debit({ max: 60 });
+  }
+
+  /** Le lien vers le formulaire de support, prérempli avec ce service et sa version ; null sans formulaire. */
+  lienSignalement() {
+    if (!this.support || !/^https:\/\/[^\s?#"'<>]{3,200}$/.test(this.support)) return null;
+    const q = new URLSearchParams({ service: this.service.id });
+    if (this.version) q.set('version', String(this.version).slice(0, 30));
+    return `${this.support}?${q}`;
   }
 
   nomCookie(ctx, quoi) { return `${ctx.securise ? '__Host-' : ''}${this.service.id}-${quoi}`; }
@@ -343,7 +355,7 @@ export class Portail {
       return {
         compte: c.publicDe(s.compteLigne, ctx.cleIci), cles: c.clesDe(s.compte), sessions: c.sessionsDe(s.compte, s.id),
         alertes: c.alertesDe(s.compte), politique: c.politique(ctx.cleIci), methodesRenfort: c.methodesRenfort(s.compteLigne, s.rp), envoiCourriel: !!this.courriel,
-        renfortJusqua: c.estRenforcee(s) ? s.renfort + 5 * 60e3 : 0, clesPossibles: ctx.cleIci && !c.modeHttp, modeHttp: c.modeHttp, sansCle: c.sansCle(ctx.cleIci),
+        renfortJusqua: c.estRenforcee(s) ? s.renfort + 5 * 60e3 : 0, clesPossibles: ctx.cleIci && !c.modeHttp, modeHttp: c.modeHttp, sansCle: c.sansCle(ctx.cleIci), signaler: this.lienSignalement(),
       };
     }
 

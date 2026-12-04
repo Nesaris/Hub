@@ -345,6 +345,25 @@ test('courriel du Hub : le relais ne part vers un service qu’avec une adresse 
   assert.equal(smtpPourService(reglage, { SOCLE_URL_PUBLIQUE: 'https://s.exemple.org' }).SOCLE_SMTP_HOTE, 'smtp.exemple.org');
 });
 
+test('signalement : le formulaire du Hub part vers un service qui le déclare et ne l’a pas, en https:// sans requête', async () => {
+  const { supportPourService, poserSupport, lireSupport } = await import('../server/support.js');
+  const m = { config: [{ key: 'SOCLE_SUPPORT' }] };
+  assert.deepEqual(supportPourService('', m, {}), {});
+  assert.deepEqual(supportPourService('https://support.exemple.org', { config: [] }, {}), {}, 'non déclaré : rien');
+  assert.deepEqual(supportPourService('https://support.exemple.org', m, { SOCLE_SUPPORT: 'https://propre.exemple.org' }), {}, 'le sien d’abord');
+  assert.deepEqual(supportPourService('https://support.exemple.org', m, {}), { SOCLE_SUPPORT: 'https://support.exemple.org' });
+  const reglages = new Map(), traces = [];
+  const db = { setting: (k, d) => reglages.has(k) ? reglages.get(k) : d, setSetting: (k, v) => reglages.set(k, v) };
+  const audit = { write: (...a) => traces.push(a) };
+  for (const v of ['http://x.org', 'javascript:alert(1)', 'https://x.org/?a=1', 'https://x.org/#f', 'https://x.org/"><b>'])
+    assert.throws(() => poserSupport(db, audit, v, 'ana'), /https/, v);
+  assert.deepEqual(poserSupport(db, audit, ' https://support.exemple.org ', 'ana'), { url: 'https://support.exemple.org' });
+  assert.equal(lireSupport(db), 'https://support.exemple.org');
+  assert.equal(traces.at(-1)[1], 'support.modifié');
+  assert.deepEqual(poserSupport(db, audit, '', 'ana'), { url: '' });
+  assert.equal(lireSupport(db), '');
+});
+
 test('comptes : le compte d’origine est repéré et protégé', async () => {
   const { acc } = fauxAccounts({ users: [
     { id: 'b', username: 'tard', role: 'admin', createdAt: '2026-05-02' },

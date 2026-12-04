@@ -1,6 +1,7 @@
 // Instances de services : installation locale (compose), connexion distante, santé, suppression.
 import { categorieDe } from './categories.js';
 import { reglageCourriel, smtpPourService } from './courriel.js';
+import { lireSupport, supportPourService } from './support.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -1080,7 +1081,9 @@ export class Services {
     const cfg = { ...(ctx.config || {}), ...propres, ...this.reglagesDuRelais(m, ctx.config || {}, publiee) };
     // Le relais d'envoi du Hub, pour un service qui n'a pas le sien (Réglages → Courriel).
     const smtp = smtpPourService(reglageCourriel(this.db, this.vault), cfg);
-    const rendered = renderCompose(tpl, composeVars(inst, m, { ...cfg, ...smtp }, cap => this.fournisseurPour(cap, inst), expo, ui, gammePour(reglageTheme(this.db), inst.id), dispositionPour(reglageDisposition(this.db), inst.id)));
+    // Le formulaire de support du Hub, pour un service qui n'a pas le sien (Réglages → Signalement).
+    const support = supportPourService(lireSupport(this.db), m, cfg);
+    const rendered = renderCompose(tpl, composeVars(inst, m, { ...cfg, ...smtp, ...support }, cap => this.fournisseurPour(cap, inst), expo, ui, gammePour(reglageTheme(this.db), inst.id), dispositionPour(reglageDisposition(this.db), inst.id)));
     checkCompose(rendered, m);
     for (const [cle, lit, ensemble] of [['services_toutes_gammes', composeLitToutes(tpl), this.lisentToutesLesGammes()], ['services_apparence', composeLitApparence(tpl), this.lisentLApparence()]]) {
       if (lit === ensemble.has(inst.id)) continue;

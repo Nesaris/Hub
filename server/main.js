@@ -1,4 +1,5 @@
 // Point d'entrée du Hub.
+import { lireSupport } from './support.js';
 import dns from 'node:dns';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
@@ -108,6 +109,8 @@ export async function buildHub({ dbFile = path.join(config.dataDir, 'hub.db'), d
     db.run('DELETE FROM agent_plans WHERE compte = ?', id);
     db.run("DELETE FROM quotas WHERE substr(cle, instr(cle, ':') + 1) = ?", `compte:${id}`);
   });
+  // Le formulaire de support réglé dans le Hub (Réglages → Signalement) passe avant SOCLE_SUPPORT.
+  socle.portail.support = lireSupport(db) || socle.portail.support;
   socle.portail.exporteur = async id => ({
     questions: db.all('SELECT created, request, status FROM agent_plans WHERE compte = ? ORDER BY created', id),
   });

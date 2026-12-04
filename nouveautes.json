@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.29.0",
+    "date": "2026-12-04",
+    "points": [
+      "Réglages → Signalement : l’adresse du formulaire où l’on signale un problème. La page Sécurité du Hub y renvoie aussitôt, et chaque service du socle la reprend à son prochain redéploiement, avec son nom et sa version déjà remplis.",
+      "Socle : lien « Signaler un problème » sur la page Sécurité de chaque compte (SOCLE_SUPPORT)."
+    ]
+  },
+  {
     "version": "0.28.0",
     "date": "2026-12-04",
     "points": [

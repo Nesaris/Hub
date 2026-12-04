@@ -108,6 +108,7 @@ export const SCHEMAS = {
   'DELETE /api/connexions/hub': { corps: VIDE },
   'POST /api/connexions/appliquer': { corps: VIDE },
   'PUT /api/courriel': { corps: { defaut: TXT(254), relais: JSONV(1) } },
+  'PUT /api/support': { corps: { url: REQ(TXT(220)) } },
   'PUT /api/theme': { corps: { mode: REQ(TXT(10, { parmi: MODES_THEME })), commun: REQ(TXT(20, { parmi: GAMMES })), parService: JSONV(1), disposition: TXT(10, { parmi: DISPOSITIONS }), dispositionParService: JSONV(1) } },
   'PUT /api/ai-autonomy': { corps: { value: REQ(TXT(20, { parmi: ['conseil', 'validation', 'autonome'] })) } },
 

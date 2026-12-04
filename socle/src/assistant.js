@@ -32,6 +32,8 @@ export const REGLAGES_SOCLE = [
   { env: 'SOCLE_INACTIVITE_MINUTES', groupe: 'Accès', libelle: 'Déconnexion après inactivité (minutes)', aide: 'Une session sans requête pendant ce temps se ferme.', avance: true },
   { env: 'SOCLE_CONTACT_SECURITE', groupe: 'Accès', libelle: 'Contact pour signaler une faille', exemple: 'mailto:securite@exemple.org',
     aide: 'Publié dans /.well-known/security.txt : une adresse https:// ou mailto: lue par quelqu’un. Vide : pas de security.txt.' },
+  { env: 'SOCLE_SUPPORT', groupe: 'Accès', libelle: 'Formulaire pour signaler un problème', exemple: 'https://support.exemple.org', avance: true,
+    aide: 'Une adresse https:// : la page Sécurité de chaque compte y renvoie, avec le nom et la version du service. Posée par le Hub. Vide : pas de lien.' },
   { env: 'SOCLE_SMTP_HOTE', groupe: 'Courriels', libelle: 'Serveur SMTP', exemple: 'smtp.exemple.org',
     aide: 'Pour envoyer les alertes de sécurité et les invitations par courriel. Vide : les alertes restent dans chaque compte.' },
   { env: 'SOCLE_SMTP_PORT', groupe: 'Courriels', libelle: 'Port SMTP', exemple: '465', aide: '465 en TLS direct, 587 en STARTTLS.' },

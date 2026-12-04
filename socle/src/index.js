@@ -75,6 +75,9 @@ export const SPEC_SOCLE = {
   jetonAdminHub: { env: 'SOCLE_JETON_ADMIN_HUB', type: 'secret', min: 32 },
   // Où signaler une faille (security.txt) : adresse https: ou mailto:.
   contactSecurite: { env: 'SOCLE_CONTACT_SECURITE', type: 'chaine', motif: /^(https:\/\/|mailto:)\S{3,300}$/ },
+  // Où une personne signale un problème (le formulaire de support) : une adresse
+  // https:// sans requête, posée par le Hub. Le service y ajoute son nom et sa version.
+  support: { env: 'SOCLE_SUPPORT', type: 'chaine', motif: /^https:\/\/[^\s?#"'<>]{3,200}$/ },
 };
 
 // Ce que la validation champ par champ ne voit pas : les réglages qui vont ensemble.
@@ -130,7 +133,7 @@ export async function demarrerSocle({ service, db, dossier, env = process.env, l
   const portail = new Portail({
     comptes, service, proxys: cfg.proxys.length ? listeConfiance(cfg.proxys) : null, origines: cfg.origines, jetonInstallation: cfg.jetonInstallation, journal: log,
     courriel: postier ? { postier } : null, urlPublique: cfg.urlPublique, contactSecurite: cfg.contactSecurite || service.contactSecurite || null,
-    jetonAdminHub: cfg.jetonAdminHub || null,
+    jetonAdminHub: cfg.jetonAdminHub || null, support: cfg.support || null, version: version || assistant?.version || null,
   });
   if (nouveautes) portail.nouveautes = new Nouveautes({ db, version: version || assistant?.version, liste: nouveautes });
   if (assistant) {
