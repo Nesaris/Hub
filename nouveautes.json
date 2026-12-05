@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.33.0",
+    "date": "2026-12-05",
+    "points": [
+      "Telegram : « en train d’écrire… » tenu pendant toute la réflexion de l’assistant. Le statut était envoyé une seule fois et Telegram l’effaçait après quelques secondes ; il est maintenant renvoyé toutes les 4 s jusqu’à l’envoi de la réponse, même quand le modèle met du temps."
+    ]
+  },
+  {
     "version": "0.32.0",
     "date": "2026-12-04",
     "points": [

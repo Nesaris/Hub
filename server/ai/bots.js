@@ -197,6 +197,17 @@ export class BotsIA {
     return j.result;
   }
 
+  // « En train d'écrire… » : Telegram efface le statut au bout de ~5 s, donc on
+  // le renvoie toutes les 4 s tant que ça travaille. Rend une fonction à appeler
+  // pour l'arrêter (dans un finally), juste avant d'envoyer la réponse.
+  montrerFrappe(ctx) {
+    const tic = () => this.appel(ctx.jeton, 'sendChatAction', { chat_id: ctx.chat, action: 'typing' }).catch(() => {});
+    tic();
+    const t = setInterval(tic, 4000);
+    if (t.unref) t.unref();
+    return () => clearInterval(t);
+  }
+
   // ── Réception ──────────────────────────────────────────────────────────
 
   /** Les bots branchés sur ce jeton et cette discussion. */
@@ -274,13 +285,17 @@ export class BotsIA {
     if (geste) return;
     const compte = this.compteHub();
     if (!compte) return this.dire(ctx, 'Aucun administrateur dans le Hub : crée d’abord ton compte.');
-    this.appel(ctx.jeton, 'sendChatAction', { chat_id: ctx.chat, action: 'typing' }).catch(() => {});
-    // Une demande déjà en cours dans le Hub : on attend qu'elle finisse.
-    for (let i = 0; i < 120 && this.agent.courant; i++) await new Promise(r => setTimeout(r, 1000));
-    let r;
-    try { r = await this.agent.ask(texte, ctx.acteur, { compte }); }
-    catch (e) { return this.dire(ctx, `⚠ ${court(e.message, 300)}`); }
-    return this.apresDemande(ctx, r, texte);
+    // Statut « en train d'écrire » tenu pendant toute l'attente ET la génération,
+    // jusqu'à l'envoi de la réponse (le finally s'exécute après apresDemande).
+    const stopFrappe = this.montrerFrappe(ctx);
+    try {
+      // Une demande déjà en cours dans le Hub : on attend qu'elle finisse.
+      for (let i = 0; i < 120 && this.agent.courant; i++) await new Promise(r => setTimeout(r, 1000));
+      let r;
+      try { r = await this.agent.ask(texte, ctx.acteur, { compte }); }
+      catch (e) { return this.dire(ctx, `⚠ ${court(e.message, 300)}`); }
+      return this.apresDemande(ctx, r, texte);
+    } finally { stopFrappe(); }
   }
 
   async apresDemande(ctx, r, texte) {
