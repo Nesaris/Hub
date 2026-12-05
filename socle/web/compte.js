@@ -882,7 +882,7 @@ function blocCodes(codes, service) {
   const texte = `Codes de secours — ${service}\nChaque code ne sert qu’une fois.\n\n${codes.join('\n')}\n`;
   return [
     h('div', { class: 'secours' }, codes.map(c => h('code', { text: c }))),
-    h('div', { class: 'actions grpf' },
+    h('div', { class: 'secours-boutons' },
       h('button', { class: 'btn sm', type: 'button', onclick: async () => { await navigator.clipboard?.writeText(texte); toast('Codes copiés.'); } }, icone('copie'), 'Copier'),
       h('a', { class: 'btn sm', href: 'data:text/plain;charset=utf-8,' + encodeURIComponent(texte), download: `codes-secours-${service.toLowerCase().replace(/\W+/g, '-')}.txt` }, icone('telecharge'), 'Télécharger')),
   ];

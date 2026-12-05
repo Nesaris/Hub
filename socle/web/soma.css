@@ -542,6 +542,9 @@ details.avances[open]>summary{margin-bottom:12px}
 .pk-txt{flex:1;min-width:0}
 .pk-txt b{display:block;font-size:14px;font-weight:600;letter-spacing:-.01em}
 .pk-txt p{color:var(--muted);font-size:12.5px;margin-top:3px;line-height:1.5}
+.secours-boutons{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.secours+.secours-boutons{margin-top:18px}
+.secours-boutons+.note,.secours-boutons+.err+.note{margin-top:18px}
 .secours{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px;padding:14px;background:var(--well);border-radius:12px}
 .secours code{font-family:var(--mono);font-size:13px;color:var(--ink);text-align:center;padding:6px 4px;border-radius:7px;background:var(--surface);overflow-wrap:anywhere}
 .choix{display:grid;gap:10px;margin-top:18px}
