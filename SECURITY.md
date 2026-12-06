@@ -518,3 +518,10 @@ Correctif d'une faille (défense en profondeur d'une frontière déjà voulue pa
 Correctif : le contrôle qui fait autorité porte désormais sur le **modèle normalisé que Docker lit lui-même** (`docker compose config --no-interpolate --format json`, rendu côté client, sans toucher au démon), inspecté avant tout téléchargement d'image et tout démarrage, échec fermé. Aucune astuce d'écriture (ancre, alias, casse, forme courte ou *flow*) ne passe à côté, puisque c'est l'objet résolu par Docker qui est jugé. Par défaut une extension n'obtient qu'un conteneur ordinaire ; les exceptions (réseau hôte, capacités) restent déclarées dans le manifeste (`permissions`). Le garde-fou de texte est conservé et durci comme premier filtre rapide. `checkCompose` garde sa signature ; nouveau `verifierModele(modele, manifeste)`, et `docker.configModele(fichier)`. Portée : toutes les installations, mises à jour, redéploiements et adaptations passent par le même point unique. Les extensions légitimes (volumes nommés, `no-new-privileges`, tmpfs) ne sont pas touchées.
 
 Modèle de menace : l'installation d'une extension est réservée aux administrateurs, et un administrateur choisit ses registres ; la faille vaut pour un registre tiers, un dépôt d'extension compromis (chaîne d'approvisionnement) ou une extension piégée — c'est exactement ce que le garde-fou existe pour contenir. Essais : 233 du Hub (dont la batterie d'évasions de `verifierModele` : privilège sous toutes ses formes, espaces de noms de l'hôte, capacités interdites et non déclarées, `security_opt` affaiblis, périphériques, montages hôte sensibles et non sensibles, `build`, bind déguisé), 97 du socle. Contrôles d'anonymat, identité et fuseau des commits rejoués.
+
+## Suivi du 2026-12-06 (0.33.1) : correctif de sécurité
+
+Aucun contrôle ne change de statut ; aucun changement de comportement du service.
+
+- image reconstruite, paquets du système mis à jour
+- failles corrigées : CVE-2026-4738 (9.4).
