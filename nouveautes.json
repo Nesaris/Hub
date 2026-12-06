@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.33.2",
+    "date": "2026-12-06",
+    "points": [
+      "Correctif de sécurité : image reconstruite, paquets du système mis à jour."
+    ]
+  },
+  {
     "version": "0.33.1",
     "date": "2026-12-06",
     "points": [

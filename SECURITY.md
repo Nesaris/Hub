@@ -525,3 +525,10 @@ Aucun contrôle ne change de statut ; aucun changement de comportement du servic
 
 - image reconstruite, paquets du système mis à jour
 - failles corrigées : CVE-2026-4738 (9.4).
+
+## Suivi du 2026-12-06 (0.33.2) : correctif de sécurité
+
+Aucun contrôle ne change de statut ; aucun changement de comportement du service.
+
+- image reconstruite, paquets du système mis à jour
+- failles corrigées : CVE-2026-107494 (7.5), CVE-2026-121482 (7.5), CVE-2026-84786 (7.5), CVE-2026-84785 (6.5), CVE-2026-120666 (0.0).
