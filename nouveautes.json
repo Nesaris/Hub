@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.35.2",
+    "date": "2026-12-07",
+    "points": [
+      "Assistant : un service nommé deux fois dans la même demande (« Connecte MuxAI à mon bot Telegram MuxAi ») n’est plus compté comme deux services ; le Hub relie directement le bot au lieu de demander « sur lequel ? »."
+    ]
+  },
+  {
     "version": "0.35.1",
     "date": "2026-12-07",
     "points": [

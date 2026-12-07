@@ -578,3 +578,7 @@ Aucun contrôle ne change de statut.
 ## Suivi du 2026-12-07 (0.35.1) : icônes PNG
 
 Aucun contrôle ne change de statut. Deux images statiques ajoutées (`web/apple-touch-icon.png`, `web/icon-512.png`), servies sans session comme `favicon.svg` ; générées depuis le tracé du logo, sans métadonnées.
+
+## Suivi du 2026-12-07 (0.35.2) : services cités
+
+Aucun contrôle ne change de statut. Correction de logique dans la reconnaissance des services cités par l’assistant (comparaison par identifiant), sans effet sur les droits ni sur les données.
