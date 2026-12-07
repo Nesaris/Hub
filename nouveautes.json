@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.34.3",
+    "date": "2026-12-07",
+    "points": [
+      "Administration : nouvelle commande « installer » depuis la machine (docker compose run --rm -T hub node server/cli.js installer <extension> < reglages.json). Elle passe par le même chemin que le bouton « Installer » — contrôles, coffre, workflows, journal — et lit ses réglages en JSON sur l’entrée standard : un secret n’apparaît ni dans l’historique ni dans la liste des processus. Utile pour installer sans session, ou reprendre un service installé à part en gardant ses clés."
+    ]
+  },
+  {
     "version": "0.34.2",
     "date": "2026-12-07",
     "points": [

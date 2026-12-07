@@ -553,3 +553,11 @@ Aucun contrôle ne change de statut.
 
 - l’étape en cours d’une installation s’écrit dans le statut du service (texte d’étape, 200 caractères au plus, aucun secret : ce sont les mêmes messages que le journal d’installation) ;
 - un échec d’installation émet l’événement de Hub « service.install_failed » (nom du service et message d’erreur), relayé seulement par les workflows que l’administrateur a créés.
+
+## Suivi du 2026-12-07 (0.34.3) : installation depuis la machine
+
+Aucun contrôle ne change de statut.
+
+- la commande `installer` de `server/cli.js` n’ouvre aucun accès nouveau : elle ne se lance que depuis la machine, dans le conteneur du Hub (qui a déjà la base et le coffre) ; elle appelle `services.add()`, avec les mêmes contrôles que la route d’administration ;
+- les réglages (secrets compris) arrivent en JSON sur l’entrée standard, jamais en argument ; ils sont scellés dans le coffre comme à l’installation par l’interface ; le journal d’audit inscrit l’auteur « ligne de commande » ;
+- une extension aux permissions sensibles exige `--accepter-permissions`, comme la case à cocher de l’interface.
