@@ -119,6 +119,15 @@ app.on('agent.token', d => {
   const ms = $('#msgs');
   if (ms) ms.scrollTop = ms.scrollHeight;
 });
+/* Une installation continue quand on ferme son journal ou qu'on change de
+   page : sa fin (échec ou réussite) arrive alors en notification. Journal
+   ouvert, c'est lui qui le dit : pas deux fois. */
+let journalInstallOuvert = false;
+app.on('install', ev => {
+  if (!ev.installation || journalInstallOuvert) return;
+  if (ev.state === 'error') toast(`Installation de ${ev.name || 'ce service'} échouée : ${ev.step}`, 'err');
+  else if (ev.state === 'done') toast(`${ev.name || 'Le service'} est installé et en ligne`);
+});
 scoped = [];
 
 function noteEtapes() {
@@ -790,9 +799,13 @@ async function addServiceDialog(m, mode, item = null) {
       try {
         const cfg = readForm($('#cfgForm', modalEl));
         if (!remote && perms.length && !$('#permOk', modalEl)?.checked) { poser(box, html`<div class="err">Coche la case des permissions pour installer.</div>`); listeners.get('install')?.delete(onInstall); return false; }
+        // Derrière le journal, Mes services montre déjà le service « en installation ».
+        journalInstallOuvert = true; S.extTab = 'installed';
         const inst = await POST('/api/instances', { extId: m.id, name: $('#svcName', modalEl).value.trim(), mode: remote ? 'remote' : 'compose', url: remote ? $('#svcUrl', modalEl).value.trim() : undefined, config: cfg, acceptPermissions: perms.length > 0 });
         listeners.get('install')?.delete(onInstall);
-        toast(`${inst.name} est en ligne`);
+        // Journal fermé en route : la notification globale l'a déjà dit, et on ne ramène pas ici quelqu'un parti ailleurs.
+        const regarde = journalInstallOuvert;
+        if (regarde) toast(`${inst.name} est en ligne`);
         S.extTab = 'installed';
         if (m.id === 'ollama') {
           const ai = await GET('/api/ai');
@@ -801,7 +814,7 @@ async function addServiceDialog(m, mode, item = null) {
             toast('Ollama branché sur l’assistant. Choisis le modèle dans Réglages.');
           }
         }
-        navigate('ext');
+        if (regarde) navigate('ext');
       } catch (e) {
         listeners.get('install')?.delete(onInstall);
         // Le message d'échec est déjà arrivé par le flux d'installation :
@@ -811,6 +824,7 @@ async function addServiceDialog(m, mode, item = null) {
         return false;
       }
     } }],
+    onClose: () => { journalInstallOuvert = false; },
     onOpen: async m2 => {
       // Les listes qui vivent chez un autre service se chargent tout de
       // suite : l'utilisateur choisit un modèle au lieu de l'écrire.
