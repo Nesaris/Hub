@@ -2978,3 +2978,24 @@ test('installation suivie hors journal : annoncée dès le clic, étape visible 
   s.progress('i_fin', 'Terminé', 'done', { name: 'fin', installation: true });
   assert.equal(lignes.get('i_fin').status_detail, 'Test de santé');
 });
+
+test('services dépendants : leur redéploiement est suivi jusqu’au bout, pour qu’un programme qui s’arrête puisse l’attendre', async () => {
+  const { Services } = await import('../server/services.js');
+  const relay = { id: 'r', name: 'relay', mode: 'compose', status: 'online', manifest: { capabilities: { provides: ['edge.routes'] } } };
+  const muxai = { id: 'm', name: 'muxai', mode: 'compose', status: 'online', manifest: { capabilities: { accepts: ['edge.routes'] } } };
+  const autre = { id: 'a', name: 'autre', mode: 'compose', status: 'online', manifest: { capabilities: { accepts: ['llm.chat'] } } };
+  const s = Object.create(Services.prototype);
+  let fin = null; const redeployes = [];
+  Object.assign(s, { audit: { write() {} }, list: () => [relay, muxai, autre], redeploy: id => new Promise(r => { redeployes.push(id); fin = r; }) });
+  assert.deepEqual(s.relierDependants(relay, 'test'), ['muxai'], 'seuls ceux qui utilisent ce qu’il fournit');
+  assert.equal(s.dependantsEnCours.size, 1, 'la tâche de fond est suivie');
+  assert.deepEqual(redeployes, ['m'], 'le redéploiement démarre aussitôt');
+  let fini = false;
+  const attente = Promise.allSettled([...s.dependantsEnCours]).then(() => { fini = true; });
+  await new Promise(r => setImmediate(r));
+  assert.equal(fini, false, 'tant que le redéploiement tourne, on attend');
+  fin();
+  await attente;
+  await new Promise(r => setImmediate(r));
+  assert.equal(s.dependantsEnCours.size, 0, 'une fois fini, plus rien à attendre');
+});

@@ -922,7 +922,7 @@ export class Services {
     const caps = new Set(fournisseur.manifest.capabilities?.provides || []);
     const cibles = this.list().filter(i => i.id !== fournisseur.id && i.mode === 'compose' && i.status === 'online'
       && [...(i.manifest.capabilities?.accepts || []), ...(i.manifest.capabilities?.requires || [])].some(c => caps.has(c)));
-    (async () => {
+    const tache = (async () => {
       for (const i of cibles) {
         try {
           this.audit.write(actor, 'service.relié', i.name, { à: fournisseur.name });
@@ -930,6 +930,11 @@ export class Services {
         } catch (e) { log.warn('services', `${i.name} : redéploiement après ${fournisseur.name} impossible — ${e.message}`); }
       }
     })();
+    // Le Hub qui tourne n'attend pas ; un programme qui s'arrête juste après
+    // (la ligne de commande) doit, lui, attendre la fin : sinon un service
+    // reste « en installation », redéployé à moitié.
+    (this.dependantsEnCours ||= new Set()).add(tache);
+    tache.finally(() => this.dependantsEnCours.delete(tache));
     return cibles.map(i => i.name);
   }
 

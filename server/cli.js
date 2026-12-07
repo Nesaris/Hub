@@ -72,6 +72,10 @@ try {
     try {
       hub.bus.on('install', e => process.stderr.write(`${e.state === 'error' ? '✗' : '·'} ${e.step}\n`));
       const inst = await hub.services.add(a1, { name: nom, mode: 'compose', config: reglages, acceptPermissions: args.includes('--accepter-permissions') }, 'ligne de commande');
+      // Les services qui l'utilisent sont redéployés en arrière-plan : on attend
+      // qu'ils aient fini avant de rendre la main (sinon ils restent « en installation »).
+      const dependants = [...(hub.services.dependantsEnCours || [])];
+      if (dependants.length) { process.stderr.write('· redéploiement des services qui l’utilisent…\n'); await Promise.allSettled(dependants); }
       process.stdout.write(`${inst.name} installé (${inst.status})\n`);
     } catch (e) {
       process.stderr.write(`${e.message}\n`);
