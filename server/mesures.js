@@ -50,7 +50,7 @@ export function lireHote(texte) {
     else if (c[0] === 'MemTotal:') o.memTotal = Number(c[1]) * 1024;
     else if (c[0] === 'MemAvailable:') o.memDispo = Number(c[1]) * 1024;
     else if (c[0] === 'if' && c.length >= 4) { o.rx += Number(c[2]) || 0; o.tx += Number(c[3]) || 0; o.cartes++; }
-    else if (c[0] === 'route' && /^[\w.@-]{1,15}$/.test(c[1] || '')) o.route = { carte: c[1], plage: plageDe(c[2]) };
+    else if (c[0] === 'route' && /^[\w.@-]{1,15}$/.test(c[1] || '')) o.route = { carte: c[1], plage: plageDe(c[2]), ip: plageDe(c[2]) ? String(c[2]).split('/')[0] : null };
   }
   return o;
 }

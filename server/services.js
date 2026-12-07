@@ -1172,13 +1172,17 @@ export class Services {
   /**
    * L'adresse IPv4 de cette machine sur le réseau, sans la demander : celle
    * posée dans Réglages, celle du certificat du Hub, celle où il écoute, ou
-   * celle par laquelle on vient de l'ouvrir. Jamais 0.0.0.0 ni la boucle locale.
+   * celle par laquelle on vient de l'ouvrir, ou enfin celle de la carte de la
+   * route par défaut que relève hub-mesure (réseau de l'hôte). Jamais 0.0.0.0
+   * ni la boucle locale.
    */
   ipMachine() {
     const ok = v => (net.isIPv4(String(v || '')) && !/^(0|127)\./.test(v) ? v : '');
     let ui = '';
     try { ui = new URL(this.db.setting('hub_ui', '')).hostname; } catch { ui = ''; }
-    return ok(this.db.setting('adresse_machine', '')) || ok(config.tlsIp) || ok(config.bindIp) || ok(ui);
+    let hote = '';
+    try { hote = this.reseauHote?.()?.ip || ''; } catch { hote = ''; }
+    return ok(this.db.setting('adresse_machine', '')) || ok(config.tlsIp) || ok(config.bindIp) || ok(ui) || ok(hote);
   }
 
   /**

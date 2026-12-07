@@ -955,7 +955,8 @@ test('réglages : ce que le Hub trouve sur sa machine (carte, plage, HTTPS) est 
   assert.equal(plageDe('192.0.2.130/24'), '192.0.2.0/24');
   assert.equal(plageDe('192.168.1.77/16'), '192.168.0.0/16');
   assert.equal(plageDe('300.1.1.1/24'), null); assert.equal(plageDe('10.0.0.1/40'), null); assert.equal(plageDe(''), null);
-  assert.deepEqual(lireHote('t 1\nroute eth0 192.0.2.130/24\n').route, { carte: 'eth0', plage: '192.0.2.0/24' });
+  assert.deepEqual(lireHote('t 1\nroute eth0 192.0.2.130/24\n').route, { carte: 'eth0', plage: '192.0.2.0/24', ip: '192.0.2.130' }, 'la carte garde aussi l\'adresse de la machine');
+  assert.equal(lireHote('t 1\nroute eth0 pasunecidr\n').route.ip, null, 'pas d\'adresse sans CIDR valide');
   assert.equal(lireHote('t 1\nroute eth0;rm 10.0.0.1/8\n').route, null, 'un nom de carte bizarre est ignoré');
   const s = Object.create(Services.prototype);
   s.list = () => [];
@@ -2409,6 +2410,15 @@ test('l’adresse IP de la machine se remplit seule : Réglages, puis l’adress
   assert.equal(soi.ipMachine(), '192.0.2.20', 'Réglages l’emporte');
   reglages.adresse_machine = 'nas.local';
   assert.equal(soi.ipMachine(), '192.0.2.10', 'un nom n’est pas une IP');
+  // Hub derrière un domaine et à l'écoute sur la boucle locale (cas de la prod) : la carte relevée par hub-mesure.
+  delete reglages.adresse_machine; reglages.hub_ui = 'https://hub.exemple.fr';
+  soi.reseauHote = () => ({ carte: 'eno1', plage: '192.0.2.0/24', ip: '192.0.2.30' });
+  assert.equal(soi.ipMachine(), '192.0.2.30', 'derrière un domaine, la carte de la route par défaut');
+  soi.reseauHote = () => null;
+  assert.equal(soi.ipMachine(), '', 'sans hub-mesure, toujours rien d’inventé');
+  soi.reseauHote = () => { throw new Error('x'); };
+  assert.equal(soi.ipMachine(), '', 'une lecture qui casse ne casse pas l’installation');
+  reglages.hub_ui = 'https://192.0.2.10:8100'; delete soi.reseauHote;
 
   const m = { name: 'Relay', config: [
     { key: 'RELAY_IP', label: 'Adresse IP', type: 'string', default: '{{hub.ip}}', pattern: '^(?!0\\.0\\.0\\.0$)(\\d{1,3}\\.){3}\\d{1,3}$' },
