@@ -2106,6 +2106,19 @@ test('Caddy de Relay cru par le Hub : l’adresse relevée devient un relais de 
   assert.equal(adresseClient(req('172.18.0.9'), hub.socle.portail.proxys), '172.18.0.9');
 });
 
+test('icônes : le logo du Hub en PNG opaque pour iOS (partage, écran d’accueil) et Android, servi sans session', async () => {
+  const page = await (await fetch(`${base}/`)).text();
+  assert.match(page, /<link rel="apple-touch-icon" href="\/apple-touch-icon\.png">/);
+  for (const [f, n] of [['apple-touch-icon.png', 180], ['icon-512.png', 512]]) {
+    const r = await fetch(`${base}/${f}`);
+    assert.equal(r.status, 200, f);
+    assert.equal(r.headers.get('content-type'), 'image/png');
+    const b = Buffer.from(await r.arrayBuffer());
+    assert.equal(b.readUInt32BE(16), n, `${f} : ${n} px de large`);
+    assert.equal(b[25], 2, `${f} : RGB sans transparence (iOS met du noir derrière un fond transparent)`);
+  }
+});
+
 test('interface sous /v/<version>/ : une mise à jour change l’adresse de chaque fichier, aucun cache ne rend l’ancienne interface', async () => {
   const version = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
   const page = await (await fetch(base + '/')).text();
