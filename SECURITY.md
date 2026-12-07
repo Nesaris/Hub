@@ -574,3 +574,7 @@ Aucun contrôle ne change de statut.
 - l'outil `relier_cle` de l'assistant est de risque « sensible » (validation humaine) ; la relecture n'accepte qu'un réglage de type secret non généré, d'un service installé ici, et une clé remplie existante ; le modèle reçoit le nom des clés, jamais leur valeur ; `set_service_config` refuse toujours les secrets ;
 - nouvelles routes d'administration `POST /api/instances/:id/cles` et `DELETE /api/instances/:id/cles/:reglage` : rôle administrateur, schéma de corps strict (noms en majuscules et chiffres seulement), couvertes par le balayage d'autorisation ;
 - un jeton de bot relié à un service n'est plus lu par le Hub (`getUpdates`) : un seul lecteur par bot, ce qui évite qu'un service et le Hub se disputent les messages.
+
+## Suivi du 2026-12-07 (0.35.1) : icônes PNG
+
+Aucun contrôle ne change de statut. Deux images statiques ajoutées (`web/apple-touch-icon.png`, `web/icon-512.png`), servies sans session comme `favicon.svg` ; générées depuis le tracé du logo, sans métadonnées.

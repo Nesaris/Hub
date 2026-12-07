@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.35.1",
+    "date": "2026-12-07",
+    "points": [
+      "Icône : le logo du Hub apparaît dans le partage d’iPhone, sur l’écran d’accueil quand on y ajoute le Hub, et sur Android (icônes PNG à fond plein ; l’icône SVG reste pour les navigateurs d’ordinateur)."
+    ]
+  },
+  {
     "version": "0.35.0",
     "date": "2026-12-07",
     "points": [
