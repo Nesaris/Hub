@@ -582,3 +582,7 @@ Aucun contrôle ne change de statut. Deux images statiques ajoutées (`web/apple
 ## Suivi du 2026-12-07 (0.35.2) : services cités
 
 Aucun contrôle ne change de statut. Correction de logique dans la reconnaissance des services cités par l’assistant (comparaison par identifiant), sans effet sur les droits ni sur les données.
+
+## Suivi du 2026-12-07 (0.35.3) : bot réservé à un service
+
+Aucun contrôle ne change de statut. L’assistant ne propose plus un bot relié à un service, ou portant le nom d’un service qui lit lui-même son bot, pour un autre usage ; la proposition reste soumise à la validation par clé d’accès comme avant.

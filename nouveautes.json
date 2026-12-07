@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.35.3",
+    "date": "2026-12-07",
+    "points": [
+      "Assistant : le bot d’un service qui lit lui-même ses messages (MuxAI) n’est plus proposé pour le Hub ou pour un autre service. Sans autre bot, l’assistant dit qu’il en faut un pour le Hub et comment l’ajouter, au lieu de brancher celui de MuxAI (deux lecteurs pour un seul bot : Telegram refuse)."
+    ]
+  },
+  {
     "version": "0.35.2",
     "date": "2026-12-07",
     "points": [
