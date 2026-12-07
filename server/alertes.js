@@ -223,6 +223,8 @@ export class Alertes {
     if (!t || !this.reglage().types.maj) return;
     // Ce bot est lu par l'assistant (bots.js) : c'est lui qui nous passe les boutons.
     if (this.bots?.gere(t.token)) { this.etat.ecoute = true; return; }
+    // Relié à un service (le bot de MuxAI…) : c'est lui qui lit la file ; les alertes partent quand même.
+    if (this.bots?.services?.jetonRelie?.(t.token)) return;
     const fin = new AbortController();
     this.ecoute = fin;
     this.etat.ecoute = true;

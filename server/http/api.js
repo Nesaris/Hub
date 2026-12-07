@@ -371,6 +371,9 @@ export function registerRoutes(routeur, h) {
   r.post('/api/instances/:id/autos', ctx => h.capabilities.recreer(ctx.params.id, ctx.user), { role: 'admin' });
   // Une mise à jour à la version du catalogue : aussi par un jeton « maintenance » (créé sur la machine, docker exec hub node server/cli.js jeton <nom> maintenance).
   r.post('/api/instances/:id/update', async ctx => { const out = await services.update(ctx.params.id, ctx.user); probes.sync(); return out; }, { role: 'admin', jeton: 'maintenance' });
+  // Un réglage secret rempli par une clé de Clés & API : le Hub la transmet, sa valeur ne transite pas ici.
+  r.post('/api/instances/:id/cles', async ctx => services.relierCle(ctx.params.id, String(ctx.body?.reglage || ''), String(ctx.body?.cle || ''), ctx.user), { role: 'admin' });
+  r.del('/api/instances/:id/cles/:reglage', async ctx => services.delierCle(ctx.params.id, ctx.params.reglage, ctx.user), { role: 'admin' });
   r.post('/api/instances/:id/redeploy', async ctx => { const out = await services.redeploy(ctx.params.id, ctx.user); probes.sync(); return out; }, { role: 'admin' });
   r.del('/api/instances/:id', async ctx => { const out = await services.remove(ctx.params.id, { deleteVolumes: ctx.query.volumes === '1' }, ctx.user); probes.sync(); return out; }, { role: 'admin' });
   r.post('/api/instances/:id/check', async ctx => {
@@ -683,6 +686,8 @@ export function registerRoutes(routeur, h) {
     if (ctx.body?.site !== undefined && !SECRETS_CATALOGUE.some(c => c.id === out.service)) logos?.oublier(out.service);
     // Une clé de voix posée : le lien vers VOX apparaît, et la clé part chez lui.
     if (String(out.service).startsWith('elevenlabs')) voix.synchroniserLien().catch(e => log.warn('voix', e.message));
+    // Une clé reliée à un service a changé : il est relancé avec la nouvelle.
+    services.clesChangees((secrets.list().find(x => x.service === out.service)?.champs || []).map(c => c.key), ctx.user);
     return out;
   }, { role: 'admin' });
   // La valeur en clair d'une clé : pour la personne connectée, après une

@@ -151,6 +151,24 @@ export async function buildHub({ dbFile = path.join(config.dataDir, 'hub.db'), d
   services.hubEnHttps = () => !!tls || !!db.setting('relais_ip', '');
   const accounts = new Accounts({ services, runtime, audit, comptes: socle.comptes, db, vault });
   const secrets = new Secrets({ db, vault, audit });
+  services.secrets = secrets;
+  // Un réglage relié à Clés & API se voit dans Workflows, comme le lien de VOX à ElevenLabs.
+  services.lienCle = async (inst, champ, cle, libelle = champ) => {
+    const autoKey = `cle:${inst.id}:${champ}`, nom = inst.manifest?.name || inst.name;
+    for (const w of store.list().filter(x => x.autoKey === autoKey)) await store.remove(w.id, 'hub');
+    if (!cle) return;
+    const w = store.create({
+      name: `${nom} utilise ${cle} (Clés & API)`, origin: 'Auto', autoKey,
+      graph: {
+        nodes: [
+          { id: 'k', type: 'core.link', name: `${cle} (Clés & API)`, params: { note: 'Valeur gardée dans le coffre du Hub, jamais affichée.' }, x: 360, y: 200 },
+          { id: 's', type: 'core.link', name: `${nom} · ${libelle}`, instanceId: inst.id, params: { note: 'Le Hub transmet la clé au service, et la retransmet quand elle change.' }, x: 660, y: 200 },
+        ],
+        edges: [{ from: 'k', port: 'main', to: 's' }],
+      },
+    }, 'hub');
+    if (store.list().some(x => x.dossier)) { try { store.ranger([{ id: w.workflow.id, dossier: `${nom} / Liens` }], 'hub'); } catch { /* reste à la racine */ } }
+  };
   poserFuseau(db.setting('fuseau', '') || config.fuseau);
   ai.attach({ secrets });
   // Les images de l'ancienne page Paiements, si elle a servi : elles partent avec elle.
@@ -177,8 +195,11 @@ export async function buildHub({ dbFile = path.join(config.dataDir, 'hub.db'), d
   // Parler à l'assistant depuis Telegram : un bot par service, un pour tout, ou un groupe.
   const bots = new BotsIA({ db, audit, agent, services, connexions, alertes });
   // Relier un bot Telegram : jeton vérifié, discussion prouvée par un code.
-  const liaison = new LiaisonTelegram({ db, secrets, audit, lecteurs: jeton => bots.gere(jeton) || (alertes.ecoute && !alertes.ecoute.signal.aborted && alertes.telegram()?.token === jeton) });
+  const liaison = new LiaisonTelegram({ db, secrets, audit, lecteurs: jeton => bots.gere(jeton) || !!services.jetonRelie(jeton) || (alertes.ecoute && !alertes.ecoute.signal.aborted && alertes.telegram()?.token === jeton) });
   bots.liaison = liaison;
+  // Un bot relié à un service change de lecteur tout de suite : le Hub lâche sa file.
+  const lienCle = services.lienCle;
+  services.lienCle = async (...args) => { await lienCle(...args); bots.demarrer(); };
   hub.liaison = liaison;
   alertes.bots = bots;
   hub.bots = bots;

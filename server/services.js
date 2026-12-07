@@ -486,7 +486,7 @@ export class Services {
     const sk = new Set(secretKeysOf(inst.manifest));
     const cfg = Object.fromEntries(Object.entries(inst.config).map(([k, v]) => [k, sk.has(k) ? (v ? '••• défini' : '') : v]));
     const { manifest: m } = inst;
-    return { id: inst.id, extId: inst.ext_id, name: inst.name, mode: inst.mode, url: inst.url, status: inst.status, statusDetail: inst.status_detail, version: inst.version, miseAJour: this.versionDisponible(inst) || (this.imagesNeuves?.has(inst.id) ? inst.version : null), remplacePar: this.remplacePar(inst), imageNeuve: !this.versionDisponible(inst) && !!this.imagesNeuves?.has(inst.id), created: inst.created, providers: inst.providers, config: cfg, open: openAddresses(inst, { exposition: this.expositionDe(inst), machine: this.db.setting('adresse_machine', ''), publiee: this.connexions?.publications()[inst.id] || '' }), exposition: inst.mode === 'remote' ? null : this.expositionDe(inst),
+    return { id: inst.id, extId: inst.ext_id, name: inst.name, mode: inst.mode, url: inst.url, status: inst.status, statusDetail: inst.status_detail, version: inst.version, miseAJour: this.versionDisponible(inst) || (this.imagesNeuves?.has(inst.id) ? inst.version : null), remplacePar: this.remplacePar(inst), imageNeuve: !this.versionDisponible(inst) && !!this.imagesNeuves?.has(inst.id), created: inst.created, providers: inst.providers, config: cfg, open: openAddresses(inst, { exposition: this.expositionDe(inst), machine: this.db.setting('adresse_machine', ''), publiee: this.connexions?.publications()[inst.id] || '' }), exposition: inst.mode === 'remote' ? null : this.expositionDe(inst), clesReliees: this.clesReliees(inst.id),
       ext: { name: m.name, icon: m.icon, description: m.description, categorie: categorieDe(m), capabilities: m.capabilities, counts: { triggers: m.triggers.length, actions: m.actions.length, probes: m.probes.length } } };
   }
 
@@ -1095,7 +1095,7 @@ export class Services {
     const publiee = this.connexions?.publications()[inst.id] || '';
     const ui = publiee || openAddresses(inst, { exposition: expo, machine: this.db.setting('adresse_machine', '') }).find(o => o.url && !o.host)?.url || '';
     const propres = this.reglagesDeLaMachine(m, ctx.config || {});
-    const cfg = { ...(ctx.config || {}), ...propres, ...this.reglagesDuRelais(m, ctx.config || {}, publiee) };
+    const cfg = { ...(ctx.config || {}), ...propres, ...this.reglagesDuRelais(m, ctx.config || {}, publiee), ...this.reglagesDesCles(inst) };
     // Le relais d'envoi du Hub, pour un service qui n'a pas le sien (Réglages → Courriel).
     const smtp = smtpPourService(reglageCourriel(this.db, this.vault), cfg);
     // Le formulaire de support du Hub, pour un service qui n'a pas le sien (Réglages → Signalement).
@@ -1200,6 +1200,71 @@ export class Services {
     let hote = '';
     try { hote = this.reseauHote?.()?.ip || ''; } catch { hote = ''; }
     return ok(this.db.setting('adresse_machine', '')) || ok(config.tlsIp) || ok(config.bindIp) || ok(ui) || ok(hote);
+  }
+
+  /*
+   * Un réglage secret relié à une clé de Clés & API : le Hub la lit dans son
+   * coffre au déploiement, la transmet au service et la retransmet quand elle
+   * change. Seuls des noms sont gardés (réglage → clé) : personne ne recopie
+   * la valeur, et l'assistant, qui pose le lien, ne la voit jamais.
+   */
+  clesReliees(instId) { return (this.db.setting('cles_reliees', {}) || {})[instId] || {}; }
+  reglagesDesCles(inst) {
+    const out = {};
+    for (const [champ, cle] of Object.entries(this.clesReliees(inst.id))) {
+      let v = null; try { v = this.secrets?.valeur(cle); } catch { v = null; }
+      if (v != null && v !== '') out[champ] = v;
+    }
+    return out;
+  }
+  async relierCle(idOrName, champ, cleNom, actor) {
+    const inst = this.get(idOrName);
+    if (inst.mode !== 'compose') throw new HttpError(400, `${inst.name} tourne ailleurs : ses réglages ne passent pas par le Hub.`);
+    const f = (inst.manifest.config || []).find(x => x.key === champ);
+    if (!f) throw new HttpError(400, `${inst.name} n’a pas de réglage ${champ}.`);
+    if (f.type !== 'secret') throw new HttpError(400, `${champ} n’est pas un réglage secret : il se règle directement.`);
+    if (f.generate) throw new HttpError(400, `${champ} est créé et gardé par le Hub lui-même : il ne se relie pas.`);
+    const cle = String(cleNom || '').trim();
+    let v = null; try { v = cle ? this.secrets?.valeur(cle) : null; } catch { v = null; }
+    if (v == null) throw new HttpError(400, `Aucune clé « ${cle} » dans Clés & API.`);
+    if (v === '') throw new HttpError(400, `La clé « ${cle} » est vide dans Clés & API.`);
+    const tout = this.db.setting('cles_reliees', {}) || {};
+    tout[inst.id] = { ...(tout[inst.id] || {}), [champ]: cle };
+    this.db.setSetting('cles_reliees', tout);
+    this.audit.write(actor, 'service.cle_reliee', inst.name, { reglage: champ, cle });
+    try { await this.lienCle?.(inst, champ, cle, f.label || champ); } catch (e) { log.warn('services', `lien de ${inst.name} dans Workflows : ${e.message}`); }
+    await this.redeploy(inst.id, actor);
+    return { relie: `${inst.name} · ${f.label || champ}`, cle, note: 'clé transmise, service relancé' };
+  }
+  async delierCle(idOrName, champ, actor) {
+    const inst = this.get(idOrName);
+    const tout = this.db.setting('cles_reliees', {}) || {};
+    if (!tout[inst.id]?.[champ]) throw new HttpError(404, `${champ} de ${inst.name} n’est relié à aucune clé.`);
+    delete tout[inst.id][champ];
+    if (!Object.keys(tout[inst.id]).length) delete tout[inst.id];
+    this.db.setSetting('cles_reliees', tout);
+    this.audit.write(actor, 'service.cle_deliee', inst.name, { reglage: champ });
+    try { await this.lienCle?.(inst, champ, null); } catch { /* rien à retirer */ }
+    if (inst.mode === 'compose') await this.redeploy(inst.id, actor);
+    return { delie: `${inst.name} · ${champ}` };
+  }
+  /** Une clé de Clés & API a changé : les services qui la lisent sont relancés avec la nouvelle. */
+  clesChangees(cles, actor) {
+    const touches = new Set(cles);
+    const cibles = Object.entries(this.db.setting('cles_reliees', {}) || {}).filter(([, l]) => Object.values(l).some(c => touches.has(c))).map(([id]) => id);
+    for (const id of cibles) this.redeploy(id, actor).catch(e => log.warn('services', `relance après changement de clé : ${e.message}`));
+    return cibles;
+  }
+  /** Un jeton (de bot Telegram…) lu par un service : le Hub ne le lit plus lui-même. */
+  jetonRelie(jeton) {
+    if (!jeton) return null;
+    for (const [id, l] of Object.entries(this.db.setting('cles_reliees', {}) || {})) {
+      for (const cle of Object.values(l)) {
+        let v = null; try { v = this.secrets?.valeur(cle); } catch { v = null; }
+        if (v && v === jeton) { try { return this.get(id).name; } catch { return id; } }
+      }
+    }
+    return null;
   }
 
   /**
@@ -1329,6 +1394,8 @@ export class Services {
       this.db.run('DELETE FROM instances WHERE id=?', inst.id);
       this.db.run('DELETE FROM probe_samples WHERE instance_id=?', inst.id);
     });
+    const reliees = this.db.setting('cles_reliees', {}) || {};
+    if (reliees[inst.id]) { delete reliees[inst.id]; this.db.setSetting('cles_reliees', reliees); }
     this.audit.write(actor, 'service.suppression', inst.name, { volumes: deleteVolumes, workflows: users.map(w => w.name) });
     this.relierDependants(inst, actor);
     await this.capabilities.refleterToutIA?.(actor);

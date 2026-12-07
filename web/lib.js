@@ -205,6 +205,8 @@ function controle(f, value, ctx = {}, prefix = 'f') {
     case 'text': case 'json':
       ctrl = html`<textarea class="field" id=${idAttr} data-key=${f.key} data-type=${f.type} spellcheck="false">${texteDe(v)}</textarea>`; break;
     case 'secret':
+      // Relié à Clés & API : le Hub transmet la clé, rien à taper ici.
+      if (ctx.cles?.[f.key]) { ctrl = html`<input class="field mono" type="text" id=${idAttr} readonly value="" placeholder=${`relié à Clés & API : ${ctx.cles[f.key]}`}>`; break; }
       ctrl = html`<input class="field mono" type="password" autocomplete="new-password" id=${idAttr} data-key=${f.key} data-type="secret" value=${texteDe(v)} placeholder=${v ? '' : 'non défini'}>`; break;
     case 'tags': {
       const mots = String(v ?? '').split(',').map(s => s.trim()).filter(Boolean);

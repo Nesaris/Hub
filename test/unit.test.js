@@ -2999,3 +2999,70 @@ test('services dépendants : leur redéploiement est suivi jusqu’au bout, pour
   await new Promise(r => setImmediate(r));
   assert.equal(s.dependantsEnCours.size, 0, 'une fois fini, plus rien à attendre');
 });
+
+test('clé reliée : transmise au déploiement sans être copiée, retransmise quand elle change, lien posé puis retiré', async () => {
+  const { Services } = await import('../server/services.js');
+  const reglages = {}, audits = [], relances = [], liens = [];
+  const coffre = { TELEGRAM_MUXAI_BOT_TOKEN: '123:abc', VIDE: '' };
+  const inst = { id: 'i_mux', name: 'muxai', mode: 'compose', manifest: { config: [
+    { key: 'TELEGRAM_BOT_TOKEN', label: 'Token du bot Telegram', type: 'secret' },
+    { key: 'SESSION_SECRET', type: 'secret', generate: true },
+    { key: 'MODELE', type: 'string' },
+  ] } };
+  const s = Object.create(Services.prototype);
+  s.db = { setting: (k, d) => (k in reglages ? structuredClone(reglages[k]) : d), setSetting: (k, v) => { reglages[k] = v; } };
+  s.audit = { write: (...a) => audits.push(a) };
+  s.secrets = { valeur: k => (k in coffre ? coffre[k] : null) };
+  s.get = x => { if (x !== inst.id && x !== inst.name) throw new Error('inconnu'); return inst; };
+  s.redeploy = async (id) => { relances.push(id); };
+  s.lienCle = async (i, champ, cle) => { liens.push([i.id, champ, cle]); };
+
+  await assert.rejects(s.relierCle('muxai', 'MODELE', 'TELEGRAM_MUXAI_BOT_TOKEN', 'ana'), /pas un réglage secret/);
+  await assert.rejects(s.relierCle('muxai', 'SESSION_SECRET', 'TELEGRAM_MUXAI_BOT_TOKEN', 'ana'), /gardé par le Hub/);
+  await assert.rejects(s.relierCle('muxai', 'TELEGRAM_BOT_TOKEN', 'ABSENTE', 'ana'), /Aucune clé/);
+  await assert.rejects(s.relierCle('muxai', 'TELEGRAM_BOT_TOKEN', 'VIDE', 'ana'), /vide/);
+  assert.deepEqual(relances, []);
+
+  const r = await s.relierCle('muxai', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_MUXAI_BOT_TOKEN', 'ana');
+  assert.ok(!JSON.stringify(r).includes('123:abc'));
+  assert.deepEqual(reglages.cles_reliees, { i_mux: { TELEGRAM_BOT_TOKEN: 'TELEGRAM_MUXAI_BOT_TOKEN' } }, 'le nom de la clé est gardé, jamais sa valeur');
+  assert.ok(!JSON.stringify(audits).includes('123:abc'));
+  assert.deepEqual(relances, ['i_mux']);
+  assert.deepEqual(liens, [['i_mux', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_MUXAI_BOT_TOKEN']]);
+  assert.deepEqual(s.reglagesDesCles(inst), { TELEGRAM_BOT_TOKEN: '123:abc' }, 'lue au moment du déploiement');
+  assert.equal(s.jetonRelie('123:abc'), 'muxai');
+  assert.equal(s.jetonRelie('autre'), null);
+
+  coffre.TELEGRAM_MUXAI_BOT_TOKEN = '456:def';
+  assert.deepEqual(s.clesChangees(['TELEGRAM_MUXAI_BOT_TOKEN'], 'ana'), ['i_mux']);
+  assert.deepEqual(s.clesChangees(['AUTRE_CLE'], 'ana'), []);
+  assert.deepEqual(s.reglagesDesCles(inst), { TELEGRAM_BOT_TOKEN: '456:def' });
+
+  await s.delierCle('muxai', 'TELEGRAM_BOT_TOKEN', 'ana');
+  assert.deepEqual(reglages.cles_reliees, {});
+  assert.deepEqual(liens.at(-1), ['i_mux', 'TELEGRAM_BOT_TOKEN', null]);
+  assert.deepEqual(s.reglagesDesCles(inst), {});
+  await assert.rejects(s.delierCle('muxai', 'TELEGRAM_BOT_TOKEN', 'ana'), /relié à aucune clé/);
+});
+
+test('« connecte MuxAI à mon bot » : un service qui lit son bot reçoit la clé, il ne devient pas un bot de l’assistant', async () => {
+  const { BotsIA } = await import('../server/ai/bots.js');
+  const b = Object.create(BotsIA.prototype);
+  const reliees = {};
+  const muxai = { id: 'i_mux', name: 'muxai', mode: 'compose', manifest: { name: 'MuxAI', config: [{ key: 'TELEGRAM_BOT_TOKEN', label: 'Token du bot Telegram', type: 'secret' }] } };
+  const comptes = [
+    { base: 'telegram', service: 'telegram:alertes', compte: 'Alertes', champs: [{ key: 'TELEGRAM_ALERTES_BOT_TOKEN', rempli: true }, { key: 'TELEGRAM_ALERTES_CHAT_ID', rempli: true }] },
+    { base: 'telegram', service: 'telegram:maisonmuxai', compte: 'MaisonMuxAi', champs: [{ key: 'TELEGRAM_MAISONMUXAI_BOT_TOKEN', rempli: true }, { key: 'TELEGRAM_MAISONMUXAI_CHAT_ID', rempli: false }] },
+  ];
+  b.agent = { secrets: { list: () => comptes }, servicesCites: () => [muxai], canaux: () => [] };
+  b.services = { list: () => [muxai], clesReliees: () => reliees };
+  b.liaison = null;
+  const r = b.reponseBrancher('connecte muxai à mon bot telegram');
+  assert.deepEqual(r.steps, [{ tool: 'relier_cle', args: { instance: 'muxai', reglage: 'TELEGRAM_BOT_TOKEN', cle: 'TELEGRAM_MAISONMUXAI_BOT_TOKEN' } }], 'le bot dont le nom rejoint le service, même sans identifiant de discussion');
+  assert.match(r.reply, /je ne la vois pas/);
+  assert.equal(b.reponseBrancher('relie le bot alertes à muxai').steps[0].args.cle, 'TELEGRAM_ALERTES_BOT_TOKEN', 'le bot nommé gagne');
+  reliees.TELEGRAM_BOT_TOKEN = 'TELEGRAM_MAISONMUXAI_BOT_TOKEN';
+  assert.match(b.reponseBrancher('connecte muxai à mon bot').reponse, /déjà fait/);
+  muxai.mode = 'remote';
+  assert.match(b.reponseBrancher('connecte muxai à mon bot').reponse, /autre machine/);
+});

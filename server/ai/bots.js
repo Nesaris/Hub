@@ -132,7 +132,12 @@ export class BotsIA {
     this.arreter();
     const parJeton = new Map();
     for (const b of this.reglage().bots.filter(x => x.actif)) {
-      try { const { token } = this.identifiants(b); if (!parJeton.has(token)) parJeton.set(token, b); } catch { /* compte incomplet : la vue le dit */ }
+      try {
+        const { token } = this.identifiants(b);
+        // Relié à un service (le bot de MuxAI…) : c'est lui qui le lit, pas le Hub.
+        if (this.services?.jetonRelie?.(token)) continue;
+        if (!parJeton.has(token)) parJeton.set(token, b);
+      } catch { /* compte incomplet : la vue le dit */ }
     }
     for (const jeton of parJeton.keys()) this.lire(jeton);
     // Un jeton qui n'est plus lu ici revient aux alertes s'il est le leur.
@@ -565,7 +570,6 @@ export class BotsIA {
     const proche = (a, b) => { a = norme(a).replace(/[^a-z0-9]/g, ''); b = norme(b).replace(/[^a-z0-9]/g, ''); if (a.length < 3 || b.length < 3) return false; if (a === b || a.startsWith(b) || b.startsWith(a)) return true; let n = 0; while (n < a.length && a[n] === b[n]) n++; return n >= 4; };
     const comptes = this.comptesTelegram();
     const prets = comptes.filter(c => c.pret);
-    if (!comptes.length) return { reponse: 'Tu n’as encore aucun bot Telegram dans **Clés & API**. Crée-le avec **@BotFather** (/newbot), puis ajoute-le comme compte Telegram dans **Clés & API** : son jeton et l’identifiant de ta discussion. Redemande-moi ensuite.' };
     const nomDe = c => c.canal.replace(/^Telegram \((.*)\)$/, '$1');
     // Le service visé : ce qui suit « à / pour / sur / de », parmi les services installés.
     const services = this.services.list();
@@ -582,6 +586,10 @@ export class BotsIA {
       if (pasBots.length === 1) service = pasBots[0];
       else return { reponse: `Tu parles de plusieurs services (${tous.map(i => `**${i.name}**`).join(', ')}) : sur lequel je branche le bot ?` };
     }
+    // Un service qui lit lui-même son bot (MuxAI…) : il reçoit la clé de Clés & API, le Hub ne s'en sert pas.
+    const champTg = service && (service.manifest?.config || []).find(f => f.type === 'secret' && !f.generate && /TELEGRAM/.test(f.key) && /TOKEN|JETON/.test(f.key));
+    if (champTg) return this.reponseLecteur(service, champTg, t);
+    if (!comptes.length) return { reponse: 'Tu n’as encore aucun bot Telegram dans **Clés & API**. Crée-le avec **@BotFather** (/newbot), puis ajoute-le comme compte Telegram dans **Clés & API** : son jeton et l’identifiant de ta discussion. Redemande-moi ensuite.' };
     if (!service && !pourTout) return { reponse: `Pour quel service ? Dis par exemple « connecte le bot Telegram ${prets[0] ? nomDe(prets[0]) : 'Relais'} à Relay », ou « … pour tout le Hub ».` };
     let bot = nommes.length === 1 ? nommes[0] : null;
     let pourquoi = bot ? 'son nom est dans ta demande' : '';
@@ -602,6 +610,25 @@ export class BotsIA {
     return {
       reply: `Je branche le bot **${nomDe(bot)}** sur **${cible}** (${pourquoi}). Ensuite, écris-lui en clair ce que tu veux : il prépare, te pose ses questions en boutons, et tu valides.`,
       steps: [{ tool: 'hub', args: { action: 'PUT /api/bots-ia', corps: { bots, ...(r.compte ? { compte: r.compte } : {}) }, titre: `Brancher le bot Telegram « ${nomDe(bot)} » sur ${cible}` } }],
+    };
+  }
+
+  /** « Connecte MuxAI à mon bot » : la clé du bot, rangée dans Clés & API, passe au réglage du service. */
+  reponseLecteur(service, champ, t) {
+    const plat = v => norme(v).replace(/[^a-z0-9]/g, '');
+    if (service.mode !== 'compose') return { reponse: `**${service.name}** tourne sur une autre machine : son bot se règle chez lui (réglage « ${champ.label || champ.key} »). Je ne peux lui transmettre une clé que s’il est installé ici.` };
+    const cles = (this.agent.secrets?.list() || []).filter(x => x.base === 'telegram')
+      .map(x => ({ nom: x.compte || 'Telegram', cle: x.champs.find(c => /BOT_TOKEN$/.test(c.key) && c.rempli)?.key })).filter(x => x.cle);
+    if (!cles.length) return { reponse: `Aucun bot Telegram n’a de jeton dans **Clés & API**. Ajoute-le là (compte Telegram, son jeton donné par @BotFather), puis redemande-moi : je le donne à **${service.name}** sans le voir.` };
+    const nommes = cles.filter(c => c.nom !== 'Telegram' && t.includes(' ' + norme(c.nom).replace(/[^a-z0-9]+/g, ' ').trim() + ' '));
+    const ressemblent = cles.filter(c => [service.name, service.manifest?.name].some(n => plat(n).length >= 4 && (plat(c.nom).includes(plat(n)) || plat(n).includes(plat(c.nom)))));
+    const choix = nommes.length === 1 ? nommes : ressemblent.length === 1 ? ressemblent : cles.length === 1 ? cles : [];
+    if (!choix.length) return { reponse: `Quel bot je donne à **${service.name}** ? Tes bots dans Clés & API : ${cles.map(c => `**${c.nom}**`).join(', ')}.` };
+    const { cle, nom } = choix[0];
+    if (this.services.clesReliees?.(service.id)?.[champ.key] === cle) return { reponse: `C’est déjà fait : **${service.name}** lit le bot **${nom}** (clé ${cle} de Clés & API).` };
+    return {
+      reply: `**${service.name}** lit lui-même son bot Telegram : je lui donne la clé du bot **${nom}** rangée dans Clés & API (le Hub la transmet, je ne la vois pas), puis je le relance. Ensuite, écris /start au bot.`,
+      steps: [{ tool: 'relier_cle', args: { instance: service.name, reglage: champ.key, cle } }],
     };
   }
 
