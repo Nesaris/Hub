@@ -598,10 +598,25 @@ export class BotsIA {
       if (ressemblent.length === 1) { bot = ressemblent[0]; pourquoi = `son nom rejoint ${service.name}`; }
       else if (ressemblent.length > 1) return { reponse: `Plusieurs bots ressemblent à **${service.name}** : ${ressemblent.map(c => `**${nomDe(c)}**`).join(', ')}. Lequel ?` };
     }
+    // Le bot d'un service qui lit lui-même ses messages (MuxAI…) n'est pas à prendre pour un autre :
+    // relié à lui, ou portant son nom. Le prendre ferait deux lecteurs pour un seul bot.
+    const lecteurs = services.filter(i => i.id !== service?.id && (i.manifest?.config || []).some(f => f.type === 'secret' && !f.generate && /TELEGRAM/.test(f.key) && /TOKEN|JETON/.test(f.key)));
+    const reserveA = c => {
+      let jeton = null; try { jeton = this.identifiants({ service: c.service }).token; } catch { jeton = null; }
+      const relie = jeton && this.services?.jetonRelie?.(jeton);
+      if (relie && relie !== service?.name) return relie;
+      const plat = v => norme(v).replace(/[^a-z0-9]/g, '');
+      return lecteurs.find(i => [i.name, i.manifest?.name].some(n => n && (proche(nomDe(c), n) || (plat(n).length >= 4 && plat(nomDe(c)).includes(plat(n))))))?.name || null;
+    };
+    const libres = prets.filter(c => !reserveA(c));
     if (!bot) {
       if (!prets.length) return { reponse: `Aucun bot Telegram n’est prêt dans **Clés & API** : ${comptes.map(c => `${nomDe(c)} (${c.manque})`).join(', ')}.` };
-      if (prets.length === 1 && nommes.length === 0 && !/\bbot\s+\w{3,}/.test(t.replace(/\bbot (telegram|tg)\b/g, 'bot'))) { bot = prets[0]; pourquoi = 'c’est ton seul bot'; }
-      else return { reponse: `Je ne sais pas quel bot prendre${service ? ` pour **${service.name}**` : ''}. Tes bots prêts : ${prets.map(c => `**${nomDe(c)}**`).join(', ')}. Lequel ?${comptes.length > prets.length ? `\n\nPas encore prêts : ${comptes.filter(c => !c.pret).map(c => nomDe(c)).join(', ')}.` : ''}` };
+      if (!libres.length) {
+        const pris = prets.map(c => `**${nomDe(c)}** est le bot de **${reserveA(c)}**`).join(', ');
+        return { reponse: `Tu n’as pas encore de bot pour ${service ? `**${service.name}**` : '**le Hub**'} : ${pris}, il lit ses messages lui-même, je ne le prends pas. Crée un bot avec **@BotFather** (/newbot), ajoute-le dans **Clés & API** comme compte Telegram (son jeton et l’identifiant de ta discussion), puis redemande-moi.` };
+      }
+      if (libres.length === 1 && nommes.length === 0 && !/\bbot\s+\w{3,}/.test(t.replace(/\bbot (telegram|tg)\b/g, 'bot'))) { bot = libres[0]; pourquoi = prets.length === 1 ? 'c’est ton seul bot' : 'c’est ton seul bot libre'; }
+      else return { reponse: `Je ne sais pas quel bot prendre${service ? ` pour **${service.name}**` : ''}. Tes bots prêts : ${libres.map(c => `**${nomDe(c)}**`).join(', ')}. Lequel ?${comptes.length > prets.length ? `\n\nPas encore prêts : ${comptes.filter(c => !c.pret).map(c => nomDe(c)).join(', ')}.` : ''}` };
     }
     const r = this.reglage();
     const existant = r.bots.find(b => b.service === bot.service);

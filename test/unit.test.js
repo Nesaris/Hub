@@ -3070,4 +3070,18 @@ test('« connecte MuxAI à mon bot » : un service qui lit son bot reçoit la cl
   assert.match(b.reponseBrancher('connecte muxai à mon bot').reponse, /déjà fait/);
   muxai.mode = 'remote';
   assert.match(b.reponseBrancher('connecte muxai à mon bot').reponse, /autre machine/);
+  muxai.mode = 'compose';
+  // « Connecte le hub au bot du hub » quand le seul bot est celui de MuxAI : il n'est pas pris pour le Hub.
+  b.agent.servicesCites = () => [];
+  b.comptesTelegram = () => [{ service: 'telegram:maisonmuxai', canal: 'Telegram (MaisonMuxAi)', pret: true }];
+  b.identifiants = () => ({ token: '1:x' });
+  b.services.jetonRelie = () => null;
+  const hub = b.reponseBrancher('Connecte le hub au bot du hub je l’ai pas enregistré');
+  assert.ok(!hub.steps, JSON.stringify(hub));
+  assert.match(hub.reponse, /pas encore de bot pour \*\*le Hub\*\*.*MaisonMuxAi\*\* est le bot de \*\*muxai/s);
+  // Un bot libre à côté : c'est lui.
+  b.comptesTelegram = () => [{ service: 'telegram:maisonmuxai', canal: 'Telegram (MaisonMuxAi)', pret: true }, { service: 'telegram:assistant', canal: 'Telegram (Assistant)', pret: true }];
+  b.reglage = () => ({ bots: [], compte: null });
+  const libre = b.reponseBrancher('Connecte le hub à mon bot');
+  assert.match(libre.reply, /\*\*Assistant\*\* sur \*\*tout le Hub\*\*/);
 });
