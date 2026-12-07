@@ -561,3 +561,7 @@ Aucun contrôle ne change de statut.
 - la commande `installer` de `server/cli.js` n’ouvre aucun accès nouveau : elle ne se lance que depuis la machine, dans le conteneur du Hub (qui a déjà la base et le coffre) ; elle appelle `services.add()`, avec les mêmes contrôles que la route d’administration ;
 - les réglages (secrets compris) arrivent en JSON sur l’entrée standard, jamais en argument ; ils sont scellés dans le coffre comme à l’installation par l’interface ; le journal d’audit inscrit l’auteur « ligne de commande » ;
 - une extension aux permissions sensibles exige `--accepter-permissions`, comme la case à cocher de l’interface.
+
+## Suivi du 2026-12-07 (0.34.4) : installation depuis la machine, suite
+
+Aucun contrôle ne change de statut ; aucun changement de comportement du service en marche (le Hub n'attend toujours pas ces redéploiements, seule la ligne de commande les attend avant de s'arrêter).

@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.34.4",
+    "date": "2026-12-07",
+    "points": [
+      "Administration : la commande « installer » attend la fin du redéploiement des services qui utilisent l’extension installée (par exemple MuxAI quand Relay arrive). Avant, elle rendait la main trop tôt et ces services restaient affichés « en installation »."
+    ]
+  },
+  {
     "version": "0.34.3",
     "date": "2026-12-07",
     "points": [
