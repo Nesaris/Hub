@@ -546,3 +546,10 @@ Aucun contrôle ne change de statut.
 
 - 0.34.0 : la zone de texte de l’assistant reste désactivée tant qu’aucune IA n’est configurée.
 - 0.34.1 : l’adresse IP de la machine se lit aussi sur la carte de la route par défaut relevée par hub-mesure (jamais 0.0.0.0 ni la boucle locale, jamais inventée : sans relevé, l’installation demande toujours l’adresse) ; le catalogue se repeint à la fin d’une installation.
+
+## Suivi du 2026-12-07 (0.34.2) : suivi des installations
+
+Aucun contrôle ne change de statut.
+
+- l’étape en cours d’une installation s’écrit dans le statut du service (texte d’étape, 200 caractères au plus, aucun secret : ce sont les mêmes messages que le journal d’installation) ;
+- un échec d’installation émet l’événement de Hub « service.install_failed » (nom du service et message d’erreur), relayé seulement par les workflows que l’administrateur a créés.

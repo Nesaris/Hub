@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.34.2",
+    "date": "2026-12-07",
+    "points": [
+      "Extensions : dès qu’on clique sur « Installer », le service passe dans Mes services avec le statut « installation » et l’étape en cours sous son nom — visible sur tous les appareils, même journal fermé ou page rechargée.",
+      "Extensions : une installation dont on a fermé le journal (ou quitté la page) se termine quand même et le dit par une notification, en échec comme en réussite. Le Hub ne ramène plus sur Extensions quelqu’un qui est parti ailleurs.",
+      "Workflows : nouvel événement du Hub « Installation échouée », pour relayer un échec d’installation vers Telegram, Discord ou ntfy."
+    ]
+  },
+  {
     "version": "0.34.1",
     "date": "2026-12-07",
     "points": [
