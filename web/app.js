@@ -2500,10 +2500,10 @@ async function renderAi() {
         <div class="row avec-marge"><button class="btn solid sm" data-inst-ext=${cerveau.extId}>${I('plus', 13)}Installer ${cerveau.nom}</button><button class="btn sm" id="cvTard">Plus tard</button><button class="btn sm" id="cvJamais">Ne plus proposer</button></div></div></div>` : ''}
     </div>
     <div class="ecoute" id="aiEcoute" hidden></div>
-    <div class="sugg">${S.agentBusy ? '' : SUGG.map((s, i) => html`<button data-sugg=${i}>${I('sparkle', 13)}<span>${s}</span></button>`)}</div>
-    <form id="aiForm"><input id="aiIn" placeholder="Demande quelque chose…" autocomplete="off" disabled=${!!S.agentBusy} aria-label="Demande à l’assistant">${S.agentBusy
+    <div class="sugg">${(S.agentBusy || !cfg) ? '' : SUGG.map((s, i) => html`<button data-sugg=${i}>${I('sparkle', 13)}<span>${s}</span></button>`)}</div>
+    <form id="aiForm"><input id="aiIn" placeholder=${cfg ? 'Demande quelque chose…' : 'Ajoute une IA dans Réglages pour écrire'} autocomplete="off" disabled=${!cfg || !!S.agentBusy} aria-label="Demande à l’assistant">${S.agentBusy
       ? html`<button class="btn sm" type="button" id="aiStop" aria-label="Arrêter">${I('x', 14)}Arrêter</button>`
-      : html`<button class="btn solid sm" aria-label="Envoyer">${I('arrow', 14)}</button>`}</form>`);
+      : html`<button class="btn solid sm" aria-label="Envoyer" disabled=${!cfg}>${I('arrow', 14)}</button>`}</form>`);
   const ms = $('#msgs', panel); if (ms) ms.scrollTop = ms.scrollHeight;
   /* Un brouillon (tapé, ou pré-rempli par une autre IA ou un bouton) survit aux
      rafraîchissements du panneau : il ne part que quand on l'envoie. */
@@ -2522,7 +2522,7 @@ async function renderAi() {
     renderAi();
   }).catch(fail);
   const ask = async text => {
-    if (!text.trim() || S.agentBusy) return;
+    if (!cfg || !text.trim() || S.agentBusy) return;
     /* Le même texte deux fois en trois secondes : un double envoi (Entrée +
        validation de la correction automatique), pas une deuxième question. */
     const t0 = Date.now();
