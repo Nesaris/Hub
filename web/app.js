@@ -674,7 +674,8 @@ async function viewExt(el, t) {
   app.une('ext:catalog', 'catalog', () => { clearTimeout(attenteCatalogue); attenteCatalogue = setTimeout(() => alive(t) && S.extTab === 'sources' && viewExt(el, t), 500); });
   bindCommon(el);
   if ($('#import', el)) $('#import', el).onclick = async () => { try { const m = JSON.parse($('#manifest', el).value); await POST('/api/catalog/import', { manifest: m }); toast('Manifeste importé'); S.extTab = 'catalog'; viewExt(el, t); } catch (e) { fail(e); } };
-  app.une('ext:instance', 'instance', () => { clearTimeout(attenteService); attenteService = setTimeout(() => alive(t) && S.extTab === 'installed' && viewExt(el, t), 400); });
+  // Le catalogue dépend aussi des services posés (une carte installée en sort) : on le repeint comme « Mes services ».
+  app.une('ext:instance', 'instance', () => { clearTimeout(attenteService); attenteService = setTimeout(() => alive(t) && (S.extTab === 'installed' || S.extTab === 'catalog') && viewExt(el, t), 400); });
 }
 
 /* Le fil d'une installation ou d'une mise à jour, étape par étape. */
