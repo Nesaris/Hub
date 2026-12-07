@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.34.1",
+    "date": "2026-12-07",
+    "points": [
+      "Installation : le Hub trouve tout seul l’adresse IP de la machine, même quand il n’est joignable que par un nom de domaine et n’écoute qu’en local. Il la lit sur la carte réseau de la route par défaut (relevée par hub-mesure). Avant, Relay refusait de s’installer tant qu’on ne l’avait pas tapée dans Réglages.",
+      "Extensions : une extension installée quitte le catalogue dès la fin de l’installation, même si l’onglet Catalogue est resté ouvert. Avant, sa carte et son bouton « Installer » restaient affichés jusqu’au rechargement de la page."
+    ]
+  },
+  {
+    "version": "0.34.0",
+    "date": "2026-12-05",
+    "points": [
+      "Assistant : la zone de texte reste désactivée tant qu’aucune IA n’est configurée. Avant, on pouvait taper et envoyer une question alors qu’aucun modèle ne pouvait répondre ; le champ invite maintenant à ajouter une IA dans les Réglages."
+    ]
+  },
+  {
     "version": "0.33.3",
     "date": "2026-12-06",
     "points": [

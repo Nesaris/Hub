@@ -539,3 +539,10 @@ Aucun contrôle ne change de statut ; aucun changement de comportement du servic
 
 - image reconstruite, paquets du système mis à jour
 - failles corrigées : CVE-2026-107494 (7.5), CVE-2026-121482 (7.5), CVE-2026-84786 (7.5), CVE-2026-84785 (6.5), CVE-2026-120666 (0.0).
+
+## Suivi du 2026-12-07 (0.34.1) : correctifs de fonctionnement
+
+Aucun contrôle ne change de statut.
+
+- 0.34.0 : la zone de texte de l’assistant reste désactivée tant qu’aucune IA n’est configurée.
+- 0.34.1 : l’adresse IP de la machine se lit aussi sur la carte de la route par défaut relevée par hub-mesure (jamais 0.0.0.0 ni la boucle locale, jamais inventée : sans relevé, l’installation demande toujours l’adresse) ; le catalogue se repeint à la fin d’une installation.
