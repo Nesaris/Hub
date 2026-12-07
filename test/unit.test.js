@@ -2928,3 +2928,53 @@ test('liens : un service remplacé ou renommé ne laisse ni lien périmé ni dos
   assert.ok(!wfs.has('w4'), 'un fournisseur disparu : lien retiré');
   assert.equal(wfs.get('w5').dossier, 'Mes favoris', 'un lien rangé à la main reste où on l’a mis');
 });
+
+test('installation suivie hors journal : annoncée dès le clic, étape visible dans Mes services, échec notifié et relayable', async () => {
+  const { Services } = await import('../server/services.js');
+  const m = { id: 'demo', name: 'Demo', version: '1.0.0', install: { type: 'compose', ports: [] }, capabilities: { requires: [], provides: [] }, config: [], triggers: [], actions: [], probes: [] };
+  const lignes = new Map(), emis = [];
+  const db = {
+    run(sql, ...a) {
+      if (/^INSERT INTO instances/.test(sql)) lignes.set(a[0], { id: a[0], name: a[2], status: a[9], status_detail: null });
+      else if (/^DELETE FROM instances/.test(sql)) lignes.delete(a[0]);
+      else if (/^UPDATE instances SET status=\?, status_detail=\?/.test(sql)) Object.assign(lignes.get(a[2]) || {}, { status: a[0], status_detail: a[1] });
+    },
+    get(sql, id) { return lignes.get(id) ? { ...lignes.get(id) } : undefined; },
+    setting: (k, d) => d,
+  };
+  const s = Object.create(Services.prototype);
+  Object.assign(s, {
+    db, registry: { get: () => ({ manifest: m }), list: () => [] }, audit: { write() {} }, vault: { sealFields: c => c },
+    bus: { emit: (ev, d) => emis.push([ev, d]) },
+    checkName() {}, resoudreConfig: () => ({}), providersOf: () => [], buildConfig: () => ({}), nextStack: () => 's1',
+    get: id => ({ id, name: lignes.get(id)?.name || 'demo', mode: 'compose', status: lignes.get(id)?.status, manifest: m }),
+    async undeploy() {},
+  });
+  let detailPendant = null;
+  s.deployerNeuf = async inst => {
+    s.progress(inst.id, 'Téléchargement de l’image', 'run');
+    detailPendant = lignes.get(inst.id)?.status_detail;
+    throw new Error('image introuvable');
+  };
+
+  await assert.rejects(s.add('demo', { mode: 'compose' }, 'test'), e => /image introuvable/.test(e.message));
+
+  const instances = emis.filter(([ev]) => ev === 'instance').map(([, d]) => d);
+  assert.equal(instances[0].status, 'installing', 'annoncé dès le clic : le catalogue le retire aussitôt');
+  assert.equal(detailPendant, 'Téléchargement de l’image', 'la dernière étape se lit dans Mes services, journal fermé');
+  assert.ok(instances.some(d => d.status === 'installing' && d.detail === 'Téléchargement de l’image'), 'et chaque étape repeint la ligne');
+  const echec = emis.find(([ev, d]) => ev === 'install' && d.state === 'error')?.[1];
+  assert.deepEqual([echec.step, echec.name, echec.installation], ['image introuvable', 'demo', true], 'la fin porte le nom : la notification sait de quoi elle parle');
+  assert.ok(instances.at(-1).removed, 'la ligne en échec quitte Mes services');
+  assert.deepEqual(emis.find(([ev]) => ev === 'hub.event')?.[1], { event: 'service.install_failed', instanceId: instances[0].id, name: 'demo', detail: 'image introuvable' }, 'un workflow peut relayer l’échec (Telegram…)');
+  assert.equal(lignes.size, 0);
+
+  // Un service déjà en ligne : une étape de journal ne touche pas sa ligne.
+  lignes.set('i_ok', { id: 'i_ok', name: 'ok', status: 'online', status_detail: null });
+  s.progress('i_ok', 'Vérification', 'run');
+  assert.equal(lignes.get('i_ok').status_detail, null);
+  // La fin d'une installation n'écrit pas « Terminé » sous le nom du service.
+  lignes.set('i_fin', { id: 'i_fin', name: 'fin', status: 'installing', status_detail: 'Test de santé' });
+  s.progress('i_fin', 'Terminé', 'done', { name: 'fin', installation: true });
+  assert.equal(lignes.get('i_fin').status_detail, 'Test de santé');
+});

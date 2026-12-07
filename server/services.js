@@ -492,6 +492,13 @@ export class Services {
 
   progress(instId, step, state = 'ok', extra = {}) {
     this.bus.emit('install', { instanceId: instId, step, state, ...extra, ts: Date.now() });
+    // Pendant une installation (ou une mise à jour), la dernière étape se lit
+    // aussi dans « Mes services » : sur tous les appareils, même journal fermé
+    // ou page rechargée. Le passage en ligne l'efface.
+    if (state === 'error' || state === 'done') return;
+    try {
+      if (this.db.get('SELECT status FROM instances WHERE id=?', instId)?.status === 'installing') this.setStatus(instId, 'installing', String(step).slice(0, 200));
+    } catch { /* l'étape reste dans le journal */ }
   }
 
   buildConfig(m, given = {}) {
@@ -558,6 +565,8 @@ export class Services {
     this.db.run('INSERT INTO instances(id,ext_id,name,mode,url,stack,config,manifest,version,status,created,image_epinglee) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
       instId, m.id, name, mode, finalUrl, stack, JSON.stringify(this.vault.sealFields(cfg, secretKeysOf(m))), JSON.stringify(m), m.version, 'installing', Date.now(), epinglee);
     const inst = this.get(instId);
+    // Dès le clic, le service quitte le catalogue et apparaît « en installation » dans Mes services.
+    this.bus.emit('instance', { id: instId, status: 'installing', name });
     this.audit.write(actor, mode === 'remote' ? 'service.connexion' : 'service.installation', name, { extension: m.id, url: mode === 'remote' ? finalUrl : undefined });
     try {
       if (mode === 'compose') await this.deployerNeuf(inst, entry);
@@ -573,13 +582,16 @@ export class Services {
       const links = this.capabilities.onAdded(this.get(instId), actor);
       for (const w of links) this.progress(instId, `Workflow créé : ${w.name}`, 'link');
       for (const n of this.relierDependants(this.get(instId), actor)) this.progress(instId, `${n} est redéployé pour l’utiliser`, 'link');
-      this.progress(instId, 'Terminé', 'done');
+      this.progress(instId, 'Terminé', 'done', { name, installation: true });
       return this.get(instId);
     } catch (e) {
-      this.progress(instId, e.message, 'error');
+      this.progress(instId, e.message, 'error', { name, installation: true });
       this.audit.write(actor, 'service.échec', name, { erreur: e.message });
       if (mode === 'compose') { try { await this.undeploy(inst, false); } catch { /* rien */ } }
       this.db.run('DELETE FROM instances WHERE id=?', instId);
+      this.bus.emit('instance', { id: instId, removed: true });
+      // Un workflow peut le relayer (Telegram, Discord…) : l'échec se voit même Hub fermé.
+      this.bus.emit('hub.event', { event: 'service.install_failed', instanceId: instId, name, detail: e.message });
       throw e.status ? e : new HttpError(502, e.message);
     }
   }

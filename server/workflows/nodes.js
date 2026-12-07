@@ -42,7 +42,7 @@ export const NODE_DEFS = {
     F('workflow', 'Workflow', 'workflow-ref', { help: 'Vide = tous' }), F('status', 'Statut', 'select', { options: ['error', 'success', 'any'], default: 'error' }),
   ] },
   'trigger.hub': { cat: 'trigger', name: 'Événement du Hub', icon: 'auto', sub: 'service injoignable…', trigger: true, params: [
-    F('event', 'Événement', 'select', { options: [{ value: 'service.unreachable', label: 'Service injoignable' }, { value: 'service.added', label: 'Service ajouté' }, { value: 'catalog.refreshed', label: 'Catalogue actualisé' }], default: 'service.unreachable' }),
+    F('event', 'Événement', 'select', { options: [{ value: 'service.unreachable', label: 'Service injoignable' }, { value: 'service.added', label: 'Service ajouté' }, { value: 'service.install_failed', label: 'Installation échouée' }, { value: 'catalog.refreshed', label: 'Catalogue actualisé' }], default: 'service.unreachable' }),
   ] },
 
   'service.action': { cat: 'service', name: 'Action de service', icon: 'server', sub: 'définie par le service', service: 'action', params: [] },
