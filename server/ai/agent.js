@@ -1393,10 +1393,11 @@ ${JSON.stringify(this.donneesConversation(ctx))}
   servicesCites(text) {
     const mots = String(text).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9-]+/).filter(m => m.length >= 3);
     const noms = i => [i.name, i.manifest?.name, i.manifest?.id].filter(Boolean).map(n => String(n).toLowerCase());
-    const vus = [];
+    const vus = [], liste = this.services.list();
     for (const m of mots) {
-      const i = this.services.list().find(x => noms(x).some(n => m === n || (n.length >= 3 && m.startsWith(n) && m.length - n.length <= 3)));
-      if (i && !vus.includes(i)) vus.push(i);
+      const i = liste.find(x => noms(x).some(n => m === n || (n.length >= 3 && m.startsWith(n) && m.length - n.length <= 3)));
+      // list() rend des copies : un service cité deux fois (« MuxAI … MuxAi ») se reconnaît à son identifiant.
+      if (i && !vus.some(v => v.id === i.id)) vus.push(i);
     }
     return vus;
   }

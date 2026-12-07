@@ -575,7 +575,7 @@ export class BotsIA {
     const services = this.services.list();
     const cites = this.agent.servicesCites(texte);
     const flous = services.filter(i => !cites.some(c => c.id === i.id) && mots.some(m => [i.name, i.manifest?.name].some(n => proche(m, n))));
-    const tous = [...cites, ...flous];
+    const tous = [...cites, ...flous].filter((i, k, l) => l.findIndex(x => x.id === i.id) === k);
     const pourTout = /\b(tout|hub|general|tous)\b/.test(t) && !tous.length;
     // Un bot nommé dans la phrase (hors du nom du service).
     const nommes = prets.filter(c => { const n = ' ' + norme(nomDe(c)).replace(/[^a-z0-9]+/g, ' ') + ' '; return n.trim().length >= 3 && !/^(telegram|bot|tg)$/.test(n.trim()) && t.includes(n) && !tous.some(i => proche(nomDe(c), i.name) && !t.includes(' bot ' + n.trim())); });

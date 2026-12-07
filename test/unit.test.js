@@ -3061,6 +3061,11 @@ test('« connecte MuxAI à mon bot » : un service qui lit son bot reçoit la cl
   assert.deepEqual(r.steps, [{ tool: 'relier_cle', args: { instance: 'muxai', reglage: 'TELEGRAM_BOT_TOKEN', cle: 'TELEGRAM_MAISONMUXAI_BOT_TOKEN' } }], 'le bot dont le nom rejoint le service, même sans identifiant de discussion');
   assert.match(r.reply, /je ne la vois pas/);
   assert.equal(b.reponseBrancher('relie le bot alertes à muxai').steps[0].args.cle, 'TELEGRAM_ALERTES_BOT_TOKEN', 'le bot nommé gagne');
+  // Le service cité deux fois (« Connecte MuxAI à mon bot Telegram MuxAi ») : un seul service, pas une question.
+  b.agent.servicesCites = () => [{ ...muxai }, { ...muxai }];
+  const deux = b.reponseBrancher('Connecte MuxAI à mon bot Telegram MaisonMuxAi');
+  assert.equal(deux.steps?.[0]?.args.cle, 'TELEGRAM_MAISONMUXAI_BOT_TOKEN', JSON.stringify(deux));
+  b.agent.servicesCites = () => [muxai];
   reliees.TELEGRAM_BOT_TOKEN = 'TELEGRAM_MAISONMUXAI_BOT_TOKEN';
   assert.match(b.reponseBrancher('connecte muxai à mon bot').reponse, /déjà fait/);
   muxai.mode = 'remote';
