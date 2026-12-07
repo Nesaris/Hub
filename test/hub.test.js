@@ -946,6 +946,32 @@ test('agent IA : réglages d’un service — choix vérifié, clé laissée à 
   if (p2.steps.length) assert.match(p2.steps[0].problems.join(' '), /pas un choix possible/);
 });
 
+test('agent IA : relier une clé de Clés & API — réglage et clé reconnus, valeur jamais vue, service distant refusé', async () => {
+  const syn = (await api('GET', '/api/instances')).find(i => i.extId === 'synapse');
+  const pose = await api('POST', '/api/secrets', { nom: 'Outil Relie', champs: { API_KEY: 'sk-relie-tres-secrete' }, site: '' });
+  const cle = pose.clés[0];
+  // Un plan à problèmes est renvoyé une fois au modèle : il redonne le même.
+  const plan = () => ({ reply: 'Je relie la clé.', steps: [
+    { tool: 'relier_cle', args: { instance: syn.id, reglage: 'Clé d’API de l’IA', cle: 'outil relie' } },
+    { tool: 'relier_cle', args: { instance: syn.name, reglage: 'LLM_MODELE', cle } },
+    { tool: 'relier_cle', args: { instance: syn.name, reglage: 'LLM_CLE', cle: 'CLE_QUI_NEXISTE_PAS' } },
+  ] });
+  fake.state.planQueue = [plan(), plan()];
+  const av = fake.state.chats.length;
+  const p = await api('POST', '/api/agent/ask', { text: 'donne la clé Outil Relie à synapse' });
+  assert.ok(!JSON.stringify(fake.state.chats.slice(av)).includes('sk-relie-tres-secrete'), 'le modèle ne voit jamais la valeur');
+  assert.match(JSON.stringify(fake.state.chats[av]), /relier_cle/, 'le modèle connaît l’outil');
+  assert.deepEqual(p.steps[0].args, { instance: syn.name, reglage: 'LLM_CLE', cle }, 'libellé et nom du compte ramenés aux clés exactes');
+  assert.deepEqual(p.steps[0].problems.length, 1);
+  assert.match(p.steps[0].problems[0], /autre machine/, 'SYNAPSE est distant ici : rien à transmettre');
+  assert.match(p.steps[1].problems.join(' '), /pas de réglage secret/);
+  assert.match(p.steps[2].problems.join(' '), /Aucune clé/);
+  await assert.rejects(api('POST', `/api/instances/${syn.id}/cles`, { reglage: 'LLM_CLE', cle }), /tourne ailleurs/);
+  await assert.rejects(api('DELETE', `/api/instances/${syn.id}/cles/LLM_CLE`), /relié à aucune clé/);
+  await assert.rejects(api('POST', `/api/instances/${syn.id}/cles`, { reglage: 'LLM_CLE', cle: 'pas une clé !' }));
+  await api('DELETE', `/api/secrets/${encodeURIComponent('Outil Relie')}`);
+});
+
 test('agent IA : « passe synapse sur mon IA locale qwen3:8b » — vérifié chez Ollama, fait par le Hub, lien renommé', async () => {
   const syn = (await api('GET', '/api/instances')).find(i => i.extId === 'synapse');
   const av = fake.state.chats.length;
@@ -1925,6 +1951,8 @@ test('autorisation : chaque route balayée sans session, en lecture seule et en 
     'POST /api/instances/x/autos',
     'POST /api/instances/x/update',
     'POST /api/instances/x/redeploy',
+    'POST /api/instances/x/cles',
+    'DELETE /api/instances/x/cles/x',
     'DELETE /api/instances/x',
     'GET /api/instances/x/logs',
     'POST /api/catalog/x/test-remote',

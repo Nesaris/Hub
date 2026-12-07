@@ -49,6 +49,7 @@ const TOOLS = {
   connecter_ia: { risk: 'sensible', label: a => `Brancher ${a.instance} sur l’IA locale : ${a.modele || 'le modèle par défaut'}${a.fournisseur ? ` (${a.fournisseur})` : ''}${a.modeLibelle ? `, mode « ${a.modeLibelle} »` : ''}${a.majDabord ? `, après sa mise à jour en ${a.majDabord}` : ''}${a.relance ? ', puis le relancer' : ''}` },
   relier_services: { risk: 'sensible', label: a => `Relier ${a.instance} à ${a.fournisseur} (${a.quoi}) : reprendre son manifeste${a.relance ? ' et le relancer' : ''}` },
   set_service_config: { risk: 'sensible', label: a => `Modifier les réglages de ${a.instance} : ${Object.keys(a.config || {}).join(', ')}` },
+  relier_cle: { risk: 'sensible', label: a => `Relier le réglage ${a.reglage} de ${a.instance} à la clé ${a.cle} de Clés & API (valeur jamais lue), puis relancer ${a.instance}` },
   run_action: { risk: 'variable', label: a => `Lancer ${a.action} sur ${a.instance}` },
   ajouter_envoi: { risk: 'réversible', label: a => `Brancher l'envoi sur ${a.canal || '(compte à choisir)'} dans ${(a.cibles || []).length} workflow${(a.cibles || []).length > 1 ? 's' : ''} : ${(a.cibles || []).join(', ') || '—'}` },
   converser: { risk: 'read', label: a => a.tours
@@ -61,6 +62,7 @@ const TOOLS = {
 /* Une réponse qui annonce une action. Sans étape derrière, c'est une promesse vide. */
 /* Pour comparer des noms : sans accents, sans casse, ponctuation → espaces, bordé d'espaces. */
 const normNom = v => ' ' + String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+const norme = v => normNom(v).trim();
 /* Une réponse qui demande la permission de lire au lieu de lire. */
 const DEMANDE_LECTURE = /\b(tu veux|veux-tu|voulez-vous|souhaites[- ]tu|dois-je|je peux|puis-je|j'peux)\b.{0,60}\b(lire|lise|v[ée]rifi\w*|regard\w*|consult\w*|examin\w*|analys\w*)|\b(plan|[ée]tapes?)\s*:.{0,40}\blire\b/i;
 const PROMESSE = /\bje (vais|lance|relance|renvoie|envoie|configure|cr[ée]e|modifie|active|teste|corrige|supprime)\b|c'est fait|\bj'ai (envoy|lanc|cr[ée]|modifi|activ|configur|corrig)/i;
@@ -224,12 +226,27 @@ export class Agent {
     return out;
   }
 
+  /** La clé de Clés & API qu'on désigne : son nom exact, ou le compte qui la porte (« Telegram (MuxAi) »). Jamais sa valeur. */
+  trouverCle(demande, reglage = '') {
+    const cles = (this.secrets?.list() || []).flatMap(x => x.champs.filter(c => c.secret && c.rempli).map(c => ({ key: c.key, label: c.label, service: x.service, compte: x.compte, nom: x.nom })));
+    const exacte = cles.find(c => c.key === String(demande || '').trim().toUpperCase());
+    if (exacte) return { cle: exacte.key, candidates: [] };
+    const t = norme(demande);
+    let cand = t ? cles.filter(c => [c.service, c.compte, c.nom && c.compte ? `${c.nom} ${c.compte}` : c.nom, c.key].some(v => v && (norme(v).includes(t) || t.includes(norme(v))))) : [];
+    // Deux champs d'un même compte (jeton, identifiant…) : celui qui ressemble au réglage.
+    const suffixe = String(reglage).toUpperCase().split('_').slice(-2).join('_');
+    const proches = cand.filter(c => suffixe && c.key.endsWith(suffixe));
+    if (proches.length) cand = proches;
+    return cand.length === 1 ? { cle: cand[0].key, candidates: [] } : { cle: null, candidates: cand.map(c => c.key) };
+  }
+
   reglagesDe(inst) {
     let cfg = {}; try { cfg = this.services.configOf(inst); } catch { cfg = {}; }
     return (inst.manifest.config || []).filter(f => !f.generate).map(f => {
       const v = cfg[f.key];
       const o = { cle: f.key, libelle: f.label };
-      if (f.type === 'secret') o.secret = v ? 'défini' : 'à remplir par l’utilisateur';
+      const reliee = this.services.clesReliees?.(inst.id)?.[f.key];
+      if (f.type === 'secret') o.secret = reliee ? `relié à Clés & API : ${reliee}` : v ? 'défini' : 'à remplir (relier_cle si la clé est dans Clés & API)';
       else o.valeur = v ?? f.default ?? '';
       if (f.options) o.choix = f.options.map(x => typeof x === 'string' ? x : x.value);
       return o;
@@ -260,7 +277,8 @@ Outils :
 - connecter_ia {instance: nom, modele?: nom exact d'un modèle de l'Ollama} : branche l'IA d'un service (VIGIE, SYNAPSE, MapMyLAN, Oracle…) sur l'Ollama du Hub, avec ce modèle. Le Hub vérifie que le modèle existe, règle le service, le relance, et le lien « service → IA locale <modèle> » apparaît dans Workflows. C'est l'outil pour « connecte VIGIE à mon IA locale », « passe SYNAPSE sur qwen3:8b ». Le champ "ia" de chaque service dit ce qu'il utilise aujourd'hui.
 - relier_services {instance: nom, fournisseur: nom} : relie un service à un autre qui fournit ce qu'il attend (capacités) — reprend son manifeste et le relance. Le lien apparaît dans Workflows.
 - hub {action: "MÉTHODE /api/…", corps?: {…}} : tout ce que l'interface du Hub fait, par la même route, avec ses règles — voir "actions_hub" dans les données (les « :id » sont des id ou des noms de la liste). C'est l'outil pour tout ce qu'aucun autre outil ne couvre : exposition, noms et tunnel (Connexions), IA du Hub, alertes, courriel, thème, fuseau, catalogue, mises à jour, redéploiements… Jamais d'identifiant ni de secret dans "corps" : l'utilisateur les remplit lui-même.
-- set_service_config {instance: nom, config: {CLE: valeur}} : change des réglages listés dans "reglages" du service. Un service installé ici est relancé pour les appliquer. Jamais un réglage "secret" : c'est l'utilisateur qui le remplit, dans la fiche du service (Extensions → le service → réglages). Dis-lui lequel.
+- set_service_config {instance: nom, config: {CLE: valeur}} : change des réglages listés dans "reglages" du service. Un service installé ici est relancé pour les appliquer. Jamais un réglage "secret" : pour lui, relier_cle si la clé est rangée dans Clés & API ("cles"), sinon c'est l'utilisateur qui le remplit, dans la fiche du service (Extensions → le service → réglages).
+- relier_cle {instance: nom, reglage: CLE du réglage secret du service, cle: nom de la clé dans "cles" (Clés & API)} : remplit un réglage SECRET d'un service avec une clé rangée dans Clés & API, sans jamais la lire : le Hub la transmet au service, la retransmet quand elle change, relance le service, et le lien apparaît dans Workflows. C'est l'outil pour « connecte mon bot Telegram à MuxAI », « donne ma clé X à tel service ». La clé se désigne par son nom (par ex. TELEGRAM_MUXAI_BOT_TOKEN) ou par le nom de son compte ; plusieurs possibles (deux bots) : demande laquelle dans "reply", sans étape.
 - run_action {instance: nom, action: id, params: {...}} : une action d'un service, seule.
 - attendre_reponse {canal: "nom du canal Telegram", delai?: secondes (120 par défaut)} : écoute la réponse de l'utilisateur sur ce canal. Quand il répond, sa réponse t'arrive comme une nouvelle demande, qui commence par 📩. À mettre juste après envoyer_message quand tu poses une question ou quand on te dit « écoute / attends / lis ma réponse ».
 - ajouter_envoi {workflows: ["nom exact", …] ou "alertes" ou "tous", canal: "nom du canal"} : branche un envoi (Telegram, Discord…) sur des workflows EXISTANTS — le Hub ajoute lui-même, à chacun, le nœud d'envoi relié à son déclencheur, avec un message lisible fait des champs de l'alerte. C'est l'outil pour « connecte mes workflows d'alerte à Telegram », « que tous mes workflows m'envoient un message ». Pas converser, pas create_workflow, pas update_workflow à la main.
@@ -424,6 +442,8 @@ Secrets :
     const token = this.secrets.valeur(cleDe(c.noeud.params.token));
     const chat = String(this.secrets.valeur(cleDe(c.noeud.params.chat)) || '');
     if (!token || !chat) throw new Error(`${c.canal} : jeton ou identifiant de discussion manquant.`);
+    const lecteur = this.services.jetonRelie?.(token);
+    if (lecteur) throw new Error(`${c.canal} est le bot de ${lecteur} : c’est ${lecteur} qui lit ses messages, pas le Hub.`);
     return { canal: c.canal, token, chat };
   }
 
@@ -2193,6 +2213,19 @@ ${JSON.stringify(this.donneesConversation(ctx))}
         s.label = TOOLS.set_service_config.label(s.args) + (inst.mode === 'compose' ? ', puis le relancer' : '')
           + (s.aRemplir ? ` — à remplir par toi dans la fiche du service : ${s.aRemplir.join(', ')}` : '');
       }
+      if (s.tool === 'relier_cle') {
+        const inst = this.services.get(s.args.instance);
+        s.args.instance = inst.name;
+        if (inst.mode !== 'compose') s.problems.push(`${inst.name} tourne sur une autre machine : ses réglages se font chez lui, le Hub ne peut pas lui transmettre une clé.`);
+        const champs = (inst.manifest.config || []).filter(f => f.type === 'secret' && !f.generate);
+        const f = champs.find(x => x.key === s.args.reglage) || champs.find(x => norme(x.label) === norme(s.args.reglage));
+        if (!f) s.problems.push(`${inst.name} n'a pas de réglage secret « ${s.args.reglage} ». Réglages secrets : ${champs.map(x => x.key).join(', ') || 'aucun'}`);
+        else s.args.reglage = f.key;
+        const r = this.trouverCle(s.args.cle, s.args.reglage);
+        if (r.cle) s.args.cle = r.cle;
+        else s.problems.push(r.candidates.length ? `Plusieurs clés possibles : ${r.candidates.join(', ')} — laquelle ?` : `Aucune clé remplie de Clés & API ne correspond à « ${s.args.cle} ».`);
+        s.label = TOOLS.relier_cle.label(s.args);
+      }
       if (s.tool === 'run_action') {
         const inst = this.services.get(s.args.instance);
         if (s.args.instance !== inst.name) { s.args.instance = inst.name; s.label = TOOLS.run_action.label(s.args); }
@@ -2390,6 +2423,7 @@ ${JSON.stringify(this.donneesConversation(ctx))}
         if (inst.mode === 'compose') { await this.services.redeploy(inst.id, actor); return { updated: a.instance, note: 'appliqué, service relancé' }; }
         return { updated: a.instance };
       }
+      case 'relier_cle': return this.services.relierCle(a.instance, a.reglage, a.cle, actor);
       case 'attendre_reponse': return this.ecouter(a.canal, a.delai, actor);
       case 'converser': return this.converser(a, actor);
       case 'ajouter_envoi': return this.ajouterEnvoi(a, actor);
