@@ -565,3 +565,12 @@ Aucun contrôle ne change de statut.
 ## Suivi du 2026-12-07 (0.34.4) : installation depuis la machine, suite
 
 Aucun contrôle ne change de statut ; aucun changement de comportement du service en marche (le Hub n'attend toujours pas ces redéploiements, seule la ligne de commande les attend avant de s'arrêter).
+
+## Suivi du 2026-12-07 (0.35.0) : réglages secrets reliés à Clés & API
+
+Aucun contrôle ne change de statut.
+
+- `services.relierCle()` ne mémorise que le **nom** de la clé (réglage `cles_reliees`), jamais sa valeur ; la valeur est lue dans le coffre au moment du rendu Compose, comme les autres secrets d'un service, et n'est ni journalisée ni renvoyée par l'API (`clesReliees` ne contient que des noms) ;
+- l'outil `relier_cle` de l'assistant est de risque « sensible » (validation humaine) ; la relecture n'accepte qu'un réglage de type secret non généré, d'un service installé ici, et une clé remplie existante ; le modèle reçoit le nom des clés, jamais leur valeur ; `set_service_config` refuse toujours les secrets ;
+- nouvelles routes d'administration `POST /api/instances/:id/cles` et `DELETE /api/instances/:id/cles/:reglage` : rôle administrateur, schéma de corps strict (noms en majuscules et chiffres seulement), couvertes par le balayage d'autorisation ;
+- un jeton de bot relié à un service n'est plus lu par le Hub (`getUpdates`) : un seul lecteur par bot, ce qui évite qu'un service et le Hub se disputent les messages.

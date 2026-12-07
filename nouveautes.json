@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.35.0",
+    "date": "2026-12-07",
+    "points": [
+      "Clés & API : un réglage secret d’un service (le jeton du bot Telegram de MuxAI, une clé d’API…) peut être relié à une clé rangée dans Clés & API. Le Hub transmet la clé au service à chaque déploiement, la retransmet et relance le service quand on la change, et le lien apparaît dans Workflows. La fiche du service affiche « relié à Clés & API : <clé> » à la place du champ.",
+      "Assistant : nouvel outil « relier une clé ». « Connecte MuxAI à mon bot Telegram » donne au service la clé du bot rangée dans Clés & API, sans que l’assistant voie sa valeur — il ne manipule que le nom de la clé. Un service qui lit lui-même son bot n’est plus transformé en bot de l’assistant.",
+      "Telegram : un bot relié à un service n’est plus lu par le Hub (assistant, alertes) — un seul lecteur par bot, sinon Telegram refuse les deux. Les alertes peuvent toujours être envoyées par ce bot."
+    ]
+  },
+  {
     "version": "0.34.4",
     "date": "2026-12-07",
     "points": [
