@@ -21,6 +21,7 @@ export const LIBELLES_GAMME = {
   console: 'Console — noir et vert, ou blanc et bleu',
   exploitation: 'Exploitation — surfaces neutres, accent sauge, claire ou sombre',
   lavande: 'Lavande — verre clair sur fond lavande, rail sombre, accent indigo',
+  studio: 'Studio — fond gris clair, rail blanc flottant, bandeau bleu, formes rondes',
 };
 // Ce que comprend le socle des services publiés avant la gamme Exploitation.
 export const GAMMES_PREMIERES = ['soma', 'console'];
@@ -31,7 +32,9 @@ export const GAMMES_EXPLOITATION = ['soma', 'console', 'exploitation'];
 // {{hub.gamme}} (« exploitation ») ou {{hub.apparence}} (« toutes »).
 export const composeLitToutes = texte => /\{\{\s*hub\.gamme\s*\}\}/.test(texte || '');
 export const composeLitApparence = texte => /\{\{\s*hub\.apparence\s*\}\}/.test(texte || '');
-export const gammesOffertes = niveau => (niveau === 'toutes' ? GAMMES : niveau === 'exploitation' ? GAMMES_EXPLOITATION : GAMMES_PREMIERES);
+// Studio est propre au Hub : aucun socle de service publié ne la connaît, elle leur arrive en SOMA.
+export const GAMMES_SERVICES = ['soma', 'console', 'exploitation', 'lavande'];
+export const gammesOffertes = niveau => (niveau === 'toutes' ? GAMMES_SERVICES : niveau === 'exploitation' ? GAMMES_EXPLOITATION : GAMMES_PREMIERES);
 /** La gamme qu'un service reçoit vraiment : la sienne s'il la connaît, sinon SOMA. */
 export const gammeRecue = (g, niveau) => (gammesOffertes(niveau).includes(g) ? g : 'soma');
 export const MODES_THEME = ['commun', 'service'];

@@ -249,13 +249,13 @@ let counts = {};
 function shell() {
   if (!$('#appFrame')) {
     document.body.append(element(html`<div class="app" id="appFrame">
-    <nav class="rail" aria-label="Navigation"><div class="mark">${logoTexte(20)}<span class="g logo-replie">${logoMarque(16)}</span><span class="pulse"></span></div>
+    <nav class="rail" aria-label="Navigation"><div class="mark">${logoTexte(20)}<span class="g logo-replie">${logoMarque(16)}</span><span class="pulse"></span><span class="st-marque"><span class="g">${logoMarque(18)}</span><span><b>Hub</b><small id="stVersion">Nesaris</small></span></span></div>
       ${NAV.map(([g, items]) => html`<div class="grp"><span>${g}</span>${items.filter(([k]) => navVisible(k)).map(([k, l, ic]) => html`<button class="nav" type="button" data-go=${k} title=${l}>${I(ic)}<span>${l}</span><span class="cnt" data-cnt=${k}>${counts[k] ?? ''}</span></button>`)}</div>`)}
       <div class="railcard" id="railcard"><div class="row">${I('user', 14)}Compte<b>${session.user}</b></div><div class="row">${I('server', 14)}Services<b id="rcSvc">—</b></div><div class="row">${I('sparkle', 14)}IA<b id="rcAi">—</b></div></div>
     </nav>
     <div class="voile-rail"></div>
     <div class="main">
-      <header class="top"><button class="ghost menu" type="button" aria-label="Menu">${icone('menu')}</button><div class="grow"></div>
+      <header class="top"><button class="ghost menu" type="button" aria-label="Menu">${icone('menu')}</button><span class="st-fil" id="stFil"></span><div class="grow"></div>
         <div class="topright" id="topright"><button class="ghost" type="button" id="logout" aria-label="Se déconnecter" title="Se déconnecter">${I('power')}</button><span class="who" title=${session.user}>${session.user.slice(0, 2).toUpperCase()}</span></div></header>
       <div class="stage" id="stage"><div class="page" id="page"></div></div>
     </div></div>`));
@@ -267,6 +267,7 @@ function shell() {
     $('#logout').onclick = async () => { es?.close(); await POST('/api/compte/deconnexion').catch(() => {}); location.hash = ''; location.reload(); };
     // Le menu se place à gauche, en haut, en bas ou à droite : page Thème, ou appui long dessus puis glisser.
     installerDisposition({ rail: $('nav.rail', cadre), nomDefaut: 'Celle du Hub' });
+    GET('/api/status').then(r => { const v = $('#stVersion'); if (v && r?.version) v.textContent = `Nesaris · v${r.version}`; }).catch(() => {});
   }
   majShell();
 }
@@ -277,6 +278,7 @@ function majShell() {
   const cadre = $('#appFrame'); if (!cadre) return;
   cadre.classList.toggle('editing', editing);
   cadre.classList.toggle('aiopen', S.aiOpen);
+  const fil = $('#stFil'); if (fil) fil.textContent = (NAV.flatMap(([, it]) => it).find(([k]) => k === S.page) || [])[1] || '';
   $$('[data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === 'ai' ? S.aiOpen : S.page === b.dataset.go || (b.dataset.go === 'wf' && editing)));
   let panel = $('#aiPanel');
   if (S.aiOpen && !panel) {
@@ -372,6 +374,18 @@ async function viewDash(el, t) {
   const minute = setInterval(() => { if (!alive(t)) clearInterval(minute); else if (!document.hidden) bientot(); }, 60e3);
 }
 
+// Avatar rond à initiales, d'une teinte tirée du nom, avec la pastille d'état (gamme Studio).
+function avatarService(nom, statut) {
+  const n = String(nom || '?'); let t = 0; for (const c of n) t = (t * 31 + c.charCodeAt(0)) % 360;
+  const mots = n.split(/[^A-Za-z0-9]+/).filter(Boolean);
+  const l = (mots.length > 1 ? mots[0][0] + mots[1][0] : n.slice(0, 2));
+  return html`<span class="st-av" data-s=${statut === 'online' ? 'ok' : 'ko'} style=${{ '--t': String(t) }}>${l.charAt(0).toUpperCase() + l.slice(1).toLowerCase()}</span>`;
+}
+// Vingt cases, autant de pleines que de vingtièmes atteints.
+function jaugeSegments(v) {
+  const pleines = v === null || v === undefined ? 0 : Math.max(0, Math.min(20, Math.round(v / 5)));
+  return html`<span class="st-seg" role="img" aria-label=${v === null || v === undefined ? 'sans mesure' : `${Math.round(v)} %`}>${Array.from({ length: 20 }, (_, i) => html`<i class=${i < pleines ? (v >= 90 ? 'on crit' : v >= 75 ? 'on warn' : 'on') : ''}></i>`)}</span>`;
+}
 function contenuDash(o, m) {
   const admin = session.role === 'admin';
   const at = o.aTraiter || [];
@@ -400,7 +414,7 @@ function contenuDash(o, m) {
   </div>
   ${o.approvals.length ? html`<div class="card mb16"><header><h2>Validations en attente</h2><span class="note">${o.approvals.length}</span></header>${o.approvals.map(x => html`<div class="approval"><span class="itile key cache-s">${I('shield')}</span><p>${x.message}<small>${x.workflow} · ${when(x.created)}</small></p><div class="actions"><button class="btn sm" data-ap=${x.id} data-ok="0">Refuser</button><button class="btn solid sm" data-ap=${x.id} data-ok="1">Accepter</button></div></div>`)}</div>` : ''}
   <div class="split">
-    <div class="card"><header><h2>Trafic réseau</h2><div class="pousse en-tete-choix">
+    <div class="card hero"><span class="st-crumb">Vue d’ensemble</span><header><h2>Trafic réseau</h2><div class="pousse en-tete-choix">
         ${Object.keys(dispo).length > 1 ? html`<div class="views">${SOURCES_TRAFIC.filter(([k]) => dispo[k]).map(([k, l]) => html`<button class="view ${S.trafic === k ? 'on' : ''}" type="button" data-source=${k} aria-pressed=${String(S.trafic === k)}>${l}</button>`)}</div>` : ''}
         <div class="views">${PERIODES.map(([k, l]) => html`<button class="view ${m?.periode === k ? 'on' : ''}" type="button" data-periode=${k} aria-pressed=${String(m?.periode === k)}>${l}</button>`)}</div></div></header>
       <div class="pad">
@@ -408,6 +422,12 @@ function contenuDash(o, m) {
           ${courbe({ libelle: `Trafic réseau, ${libelleSource.toLowerCase()}, ${periodeTxt}`, hauteur: 210, format: debit, ...axeInstants(m.instants, m.periode), series: [{ nom: 'Entrant', valeurs: zero(serie.entrant) }, { nom: 'Sortant', valeurs: zero(serie.sortant) }] })}`
           : html`<p class="vide">${m?.sources?.docker || m?.sources?.hote ? 'Premières mesures dans quelques minutes : une tranche toutes les cinq minutes.' : 'Aucune mesure : ni Docker ni le conteneur hub-mesure ne répondent.'}</p>`}
         ${m && !m.sources?.hote ? html`<p class="help mt10">${I('alert', 13)} Le trafic de la machine entière demande le conteneur <span class="mono">hub-mesure</span> (compose.yml). Sans lui, seuls les conteneurs sont mesurés.</p>` : ''}
+      </div>
+      <div class="st-actions">
+        <button class="st-act" type="button" data-nav="ext"><span class="c">${I('plus')}</span>Installer</button>
+        <button class="st-act" type="button" data-nav="ext"><span class="c">${I('globe')}</span>Connecter</button>
+        <button class="st-act" type="button" data-nav="ext"><span class="c">${I('refresh')}${counts.majs ? html`<span class="badge">${counts.majs}</span>` : ''}</span>Mettre à jour</button>
+        <button class="st-act" type="button" data-ai><span class="c">${I('sparkle')}</span>Demander</button>
       </div></div>
     <div class="card carte-pleine"><header><h2>État du Hub</h2><span class="note">7 jours</span></header>
       <div class="pad etat-hub">
@@ -419,6 +439,15 @@ function contenuDash(o, m) {
           ${ligne('Workflows actifs', `${o.workflows.enabled} / ${o.workflows.total}`)}
           ${ligne('Exécutions, 24 h', o.executions.errors ? `${o.executions.day} · ${o.executions.errors} en échec` : String(o.executions.day), o.executions.errors ? 'warn' : '')}
         </div></div></div>
+  </div>
+  <div class="st-duo">
+    <section class="st-bloc"><div class="st-titre"><h2>Mes services</h2><button class="lnk" type="button" data-nav="ext">Toutes les extensions</button></div>
+      <div class="st-carte">${o.services.list.length ? o.services.list.map(sv => html`<button class="st-ligne" type="button" data-nav="ext">${avatarService(sv.name, sv.status)}<span class="t"><b>${sv.name}</b><small>${sv.ext.description || sv.ext.name}</small></span><span class="r"><b>v${sv.version}</b><small>${sv.status === 'online' ? 'en ligne' : 'injoignable'}</small></span><span class="ch">${I('chev')}</span></button>`) : html`<p class="vide">Aucun service pour l’instant.</p>`}</div></section>
+    <section class="st-bloc"><div class="st-titre"><h2>Cette machine</h2><span class="note">${m?.sources?.ncpu ? `${m.sources.ncpu} cœurs` : ''}</span></div>
+      <div class="st-carte st-mesures">
+        <div class="st-mesure"><div class="h"><b>Processeur</b><span><strong>${pc(cpu)}</strong>${m?.sources?.ncpu ? ` sur ${m.sources.ncpu} cœurs` : ''}</span></div>${jaugeSegments(cpu)}</div>
+        <div class="st-mesure"><div class="h"><b>Mémoire</b><span><strong>${mem === null ? '—' : m?.sources?.memoire ? octets(mem * m.sources.memoire / 100) : pc(mem)}</strong>${m?.sources?.memoire ? ` sur ${octets(m.sources.memoire)}` : ''}</span></div>${jaugeSegments(mem)}</div>
+      </div></section>
   </div>
   <div class="colonnes mt16">
     <div class="colonne">
@@ -1777,7 +1806,7 @@ async function viewJournal(el, t) {
 // thème global. Rien ne part avant « Appliquer » : changer de gamme redémarre
 // les services concernés. Un service ne se voit offrir que les gammes que son
 // socle connaît ; les autres lui arriveraient en SOMA.
-const NOM_GAMME = { soma: 'SOMA', console: 'Console', exploitation: 'Exploitation', lavande: 'Lavande' };
+const NOM_GAMME = { soma: 'SOMA', console: 'Console', exploitation: 'Exploitation', lavande: 'Lavande', studio: 'Studio' };
 const apercuGamme = g => html`<span class="apercu" data-g=${g} aria-hidden="true">${['clair', 'sombre'].map(v => html`<span class=${`ecran ${v}`}><i class="rail"></i><i class="barre"></i><i class="ligne"></i><i class="ligne courte"></i><i class="bouton"></i></span>`)}</span>`;
 let ongletTheme = null;
 async function viewTheme(el, t) {

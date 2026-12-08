@@ -517,7 +517,7 @@ test('adresse de la machine : enregistrée, validée, sans redéploiement', asyn
 test('thème : une gamme pour tout ou une par service, validée, rendue dans la page du Hub, inscrite au journal', async () => {
   const avant = await api('GET', '/api/theme');
   assert.deepEqual([avant.mode, avant.commun, avant.hub], ['commun', 'soma', 'soma']);
-  assert.deepEqual(avant.gammes.map(g => g.id), ['soma', 'console', 'exploitation', 'lavande']);
+  assert.deepEqual(avant.gammes.map(g => g.id), ['soma', 'console', 'exploitation', 'lavande', 'studio']);
   assert.deepEqual(avant.services, [], 'aucun service installé ici par Compose');
   await assert.rejects(api('PUT', '/api/theme', { mode: 'commun', commun: 'clair' }), e => e.status === 400);
   await assert.rejects(api('PUT', '/api/theme', { mode: 'chacun', commun: 'soma' }), e => e.status === 400);

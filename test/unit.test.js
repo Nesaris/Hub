@@ -1922,14 +1922,15 @@ test('menu : {{hub.disposition}} porte la position du service, à gauche par dé
 test('thème : {{hub.theme}} porte la gamme du service, SOMA à défaut ; seule une pile qui pose SOCLE_THEME la suit', async () => {
   const { composeVars, renderCompose } = await import('../server/services.js');
   const { gammeDu, gammePour, reglageTheme, pileSuitLaGamme, GAMMES } = await import('../server/theme.js');
-  assert.deepEqual(GAMMES, ['soma', 'console', 'exploitation', 'lavande']);
+  assert.deepEqual(GAMMES, ['soma', 'console', 'exploitation', 'lavande', 'studio']);
   // Lavande n'arrive qu'à un Compose qui lit {{hub.apparence}} : les autres socles la refuseraient, ils reçoivent SOMA.
   const lavande = composeVars({ name: 'proxlab', stack: 2 }, { install: {} }, {}, () => null, 'loopback', '', 'lavande');
   assert.deepEqual(['{{hub.theme}}', '{{hub.gamme}}', '{{hub.apparence}}'].map(v => renderCompose(`SOCLE_THEME: "${v}"`, lavande)), ['SOCLE_THEME: "soma"', 'SOCLE_THEME: "soma"', 'SOCLE_THEME: "lavande"']);
   const { composeLitApparence, gammesOffertes, gammeRecue } = await import('../server/theme.js');
   assert.deepEqual(['SOCLE_THEME: "{{hub.apparence}}"', 'SOCLE_THEME: "{{ hub.apparence }}"', 'SOCLE_THEME: "{{hub.gamme}}"'].map(composeLitApparence), [true, true, false]);
-  assert.deepEqual(['premieres', 'exploitation', 'toutes'].map(gammesOffertes), [['soma', 'console'], ['soma', 'console', 'exploitation'], GAMMES]);
+  assert.deepEqual(['premieres', 'exploitation', 'toutes'].map(gammesOffertes), [['soma', 'console'], ['soma', 'console', 'exploitation'], GAMMES.filter(g => g !== 'studio')]);
   assert.deepEqual(['premieres', 'exploitation', 'toutes'].map(n => gammeRecue('lavande', n)), ['soma', 'soma', 'lavande']);
+  assert.deepEqual(['premieres', 'exploitation', 'toutes'].map(n => gammeRecue('studio', n)), ['soma', 'soma', 'soma'], 'Studio est propre au Hub : aucun service publié ne la connaît');
   assert.equal(renderCompose('SOCLE_THEME: "{{hub.theme}}"', composeVars({ name: 'mapmylan', stack: 2 }, { install: {} }, {})), 'SOCLE_THEME: "soma"');
   // Un socle publié avant Exploitation refuse au démarrage une gamme inconnue :
   // {{hub.theme}} ne rend que SOMA ou Console ; {{hub.gamme}} rend toutes les gammes.

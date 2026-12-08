@@ -206,7 +206,7 @@ const TYPES = {
 
 // Les gammes de SOMA. Une page HTML qui porte data-gamme="__GAMME__" la reçoit
 // rendue côté serveur : aucun éclair d'une gamme à l'autre au chargement.
-export const GAMMES = ['soma', 'console', 'exploitation', 'lavande'];
+export const GAMMES = ['soma', 'console', 'exploitation', 'lavande', 'studio'];
 
 // Où se tient le menu : à gauche (le rail d'origine), en haut, en bas ou à
 // droite. La valeur du service (SOCLE_DISPOSITION, posée par le Hub) part

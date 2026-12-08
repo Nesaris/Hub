@@ -586,3 +586,7 @@ Aucun contrôle ne change de statut. Correction de logique dans la reconnaissanc
 ## Suivi du 2026-12-07 (0.35.3) : bot réservé à un service
 
 Aucun contrôle ne change de statut. L’assistant ne propose plus un bot relié à un service, ou portant le nom d’un service qui lit lui-même son bot, pour un autre usage ; la proposition reste soumise à la validation par clé d’accès comme avant.
+
+## Suivi du 2026-12-08 (0.36.4) : gamme Studio
+
+Aucun contrôle ne change de statut. Nouvelle gamme d’apparence, propre au Hub : feuille de style et un nom de plus dans la liste des gammes. Un service ne la reçoit jamais : `{{hub.theme}}`, `{{hub.gamme}}` et `{{hub.apparence}}` rendent SOMA pour elle, car aucun socle publié ne la connaît et il refuserait de démarrer. La politique de contenu n’est pas touchée : la police Hanken Grotesk (SIL OFL 1.1) est servie par le Hub lui-même, `font-src 'self'` suffit, aucune ressource tierce.

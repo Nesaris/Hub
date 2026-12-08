@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.36.4",
+    "date": "2026-12-08",
+    "points": [
+      "Apparence : nouvelle gamme Studio, d’après la maquette du Hub, à choisir page Thème (SOMA, Console, Exploitation et Lavande ne changent pas) : police Hanken Grotesk servie par le Hub, fond gris clair, barre latérale blanche flottante, boutons et pastilles ronds, cartes plates, fenêtres arrondies ; clair et sombre, téléphone compris. Vue d’ensemble : un grand bandeau bleu porte la barre du haut, le débit en gros chiffre, les actions rondes (installer, connecter, mettre à jour, demander) et la courbe, puis la liste de vos services et l’état de la machine. Connexion : fond bleu et carte blanche, comme la maquette. Le bouton Rapport n’est plus dans le bandeau. Le bandeau s’aligne sur la barre latérale, et le menu en haut, en bas ou à droite garde ses marges. Les services gardent leur apparence (ils reçoivent SOMA).",
+      "Connexion : la porte ordinaire ne s’affiche plus une seconde avant le décor givré."
+    ]
+  },
+  {
     "version": "0.35.3",
     "date": "2026-12-07",
     "points": [
