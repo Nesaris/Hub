@@ -214,7 +214,7 @@ export function composeVars(inst, m, cfg, fournisseur = () => null, exposition =
     // que comprend le socle qui la lit (voir theme.js).
     'hub.theme': gammeRecue(gamme, 'premieres'),
     'hub.gamme': gammeRecue(gamme, 'exploitation'),
-    'hub.apparence': gamme,
+    'hub.apparence': gammeRecue(gamme, 'toutes'),
     // Où se tient le menu par défaut (page Thème) ; chacun peut en choisir une autre dans l'application.
     'hub.disposition': disposition,
     ...Object.fromEntries(ports.map(p => ['port.' + p.name, p.container])),
