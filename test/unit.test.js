@@ -3086,3 +3086,21 @@ test('« connecte MuxAI à mon bot » : un service qui lit son bot reçoit la cl
   const libre = b.reponseBrancher('Connecte le hub à mon bot');
   assert.match(libre.reply, /\*\*Assistant\*\* sur \*\*tout le Hub\*\*/);
 });
+
+test('assistant : un Hub trop rempli pour le contexte est allégé par paliers, toujours de la même façon', async () => {
+  const { Agent } = await import('../server/ai/agent.js');
+  const long = 'x'.repeat(180);
+  const d = {
+    resume: { en_clair: 'résumé' },
+    services: Array.from({ length: 60 }, (_, i) => ({ id: `s${i}`, name: `service-${i}`, status: 'online', actions: Array.from({ length: 30 }, (_, k) => `action-${k}-${long}`), declencheurs: ['a', 'b'] })),
+    workflows: Array.from({ length: 300 }, (_, i) => ({ id: `w${i}`, name: `workflow ${i}`, enabled: true, lastStatus: 'ok', fait: long, graph: { nodes: Array.from({ length: 20 }, () => ({ long })) } })),
+    catalogue: Array.from({ length: 120 }, (_, i) => ({ id: `e${i}`, name: `Extension ${i}`, description: long, provides: ['x'], requires: [], config: ['A', 'B'] })),
+    actions_hub: Array.from({ length: 200 }, (_, i) => ({ id: `h${i}`, description: long })), lectures_hub: [],
+  };
+  const a = Agent.prototype.ajusterDonnees.call({}, d);
+  assert.ok(JSON.stringify(a).length / 2.5 <= 32768 * 0.45 + 1, `${Math.round(JSON.stringify(a).length / 2.5)} jetons`);
+  assert.match(a.allege, /lire/);
+  assert.deepEqual(a, Agent.prototype.ajusterDonnees.call({}, d), 'même Hub, mêmes données : le début du prompt ne bouge pas');
+  const petit = { resume: {}, services: [{ id: 's', name: 'n', actions: ['x'] }], workflows: [], catalogue: [] };
+  assert.deepEqual(Agent.prototype.ajusterDonnees.call({}, petit), petit, 'un petit Hub reste entier');
+});

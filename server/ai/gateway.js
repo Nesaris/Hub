@@ -230,6 +230,10 @@ export class AiGateway {
       }
     }
     const quoi = list[0] ? ` (${list[0].name}, modèle « ${req.model || list[0].model || 'non défini'} »)` : '';
+    // Le serveur du modèle refuse une demande plus longue que son contexte : on le dit en clair.
+    if (/exceed[a-z_ ]*context|context (size|length|window)|too many tokens/i.test(lastErr?.message || '')) {
+      throw new HttpError(502, `IA indisponible${quoi} : la demande dépasse le contexte du modèle. Ouvre une « Nouvelle conversation », ou augmente le contexte du serveur du modèle (HUB_OLLAMA_CTX côté Hub, num_ctx ou -c côté serveur).`);
+    }
     throw new HttpError(502, `IA indisponible${quoi} : ${lastErr?.message}`);
   }
 
@@ -268,8 +272,20 @@ export class AiGateway {
          partage le modèle, à 8 k — le faisaient recharger à tour de rôle :
          10 à 20 s perdues à chaque question sur un 14b. Au-delà du palier
          fixe seulement, on monte, faute de mieux. */
-      const estime = Math.ceil(JSON.stringify(messages).length / 3) + maxTokens;
-      const num_ctx = estime <= CTX_OLLAMA ? CTX_OLLAMA : 32768;
+      let estime = Math.ceil(JSON.stringify(messages).length / 3) + maxTokens;
+      // Le plus grand contexte qu'on demande : 32 k, ou plus si HUB_OLLAMA_CTX le dit.
+      const plafond = Math.max(CTX_OLLAMA, 32768);
+      /* Trop long malgré tout : on retire les échanges les plus anciens (jamais
+         les consignes ni la dernière demande) plutôt que de se faire refuser. */
+      // Estimation prudente ici (2,5 caractères par jeton : JSON et français) : mieux vaut couper un échange de trop.
+      const prudent = () => Math.ceil(JSON.stringify(messages).length / 2.5) + maxTokens;
+      while (prudent() > plafond && messages.length > 2) {
+        const i = messages[0]?.role === 'system' ? 1 : 0;
+        if (i >= messages.length - 1) break;
+        messages.splice(i, 1);
+      }
+      estime = Math.min(Math.ceil(JSON.stringify(messages).length / 3) + maxTokens, prudent());
+      const num_ctx = estime <= CTX_OLLAMA ? CTX_OLLAMA : plafond;
       // Monter au-delà du palier recharge le modèle pour tout le monde : on le signale.
       if (num_ctx !== CTX_OLLAMA) log.warn('IA', `prompt de ~${estime} jetons : contexte ${num_ctx} (le modèle va se recharger)`);
       const corps = { model, messages, format: req.json ? 'json' : undefined, think: false, keep_alive: '30m',

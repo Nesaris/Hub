@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.36.5",
+    "date": "2026-12-15",
+    "points": [
+      "Assistant avec une IA locale : un Hub bien rempli ne fait plus refuser la demande par le modèle (« exceeds the available context size ») ; les données du Hub envoyées au modèle sont allégées par paliers pour tenir dans 32 k jetons, toujours de la même façon pour garder la relecture rapide, et le détail se lit à la demande.",
+      "Si une demande reste trop longue, les échanges les plus anciens de la conversation sont retirés avant l’envoi ; et si le modèle la refuse encore, le message dit quoi faire (nouvelle conversation, ou contexte du serveur à augmenter)."
+    ]
+  },
+  {
     "version": "0.36.4",
     "date": "2026-12-08",
     "points": [

@@ -1,6 +1,10 @@
 // Agent de configuration : transforme une demande en plan d'actions typées, exécuté après validation.
 import { NODE_DEFS } from '../workflows/nodes.js';
 import { config } from '../config.js';
+// Ce que les données du Hub peuvent occuper dans le prompt (en jetons
+// estimés) : la place d'un contexte de 32 k, moins les consignes, la
+// conversation, la mémoire, la question et la réponse (4 096).
+const BUDGET_DONNEES = Math.max(4000, Math.min(Math.floor(Math.max(config.ollamaCtx, 32768) * 0.45), 60000));
 import { nomsUniques } from '../workflows/store.js';
 import { HttpError, id, log } from '../util/common.js';
 import { tempsLisible } from '../manifest/template.js';
@@ -852,7 +856,40 @@ ${JSON.stringify(this.donneesConversation(ctx))}
       // Tout ce que l'interface fait et que l'outil « hub » peut faire, et ce qu'il peut lire.
       actions_hub: this.accesHub?.catalogue() || [], lectures_hub: this.accesHub?.lectures() || [] };
     if (ctx.probes.length) d.sondes_en_alerte = ctx.probes;
-    return d;
+    return this.ajusterDonnees(d);
+  }
+
+  /* Un Hub bien rempli (services, workflows en échec avec leur graphe,
+     catalogue, actions de l'outil « hub ») dépassait les 32 k jetons d'un
+     modèle local : le serveur refusait la demande (« exceeds the available
+     context size »). Les données sont donc allégées par paliers jusqu'à tenir
+     dans BUDGET_DONNEES — le palier ne dépend que du Hub, jamais de la
+     question : le début du prompt reste identique d'une question à l'autre.
+     Ce qui est retiré se relit à la demande (« lire »). */
+  ajusterDonnees(d) {
+    const taille = o => Math.ceil(JSON.stringify(o).length / 2.5);
+    if (taille(d) <= BUDGET_DONNEES) return d;
+    const paliers = [
+      o => ({ ...o, catalogue: (o.catalogue || []).map(e => ({ id: e.id, name: e.name, provides: e.provides })),
+        actions_hub: (o.actions_hub || []).map(a => (typeof a === 'object' ? a.id || a.nom || a.name : a)),
+        lectures_hub: (o.lectures_hub || []).map(a => (typeof a === 'object' ? a.id || a.nom || a.name : a)) }),
+      o => ({ ...o, workflows: (o.workflows || []).map(w => ({ id: w.id, name: w.name, enabled: w.enabled, lastStatus: w.lastStatus, ...(w.fait ? { fait: w.fait } : {}), ...(w.problemes ? { problemes: w.problemes } : {}) })) }),
+      o => ({ ...o, services: (o.services || []).map(({ actions, declencheurs, ...reste }) => ({ ...reste, actions: (actions || []).length, ...(declencheurs ? { declencheurs: declencheurs.length } : {}) })) }),
+      o => ({ ...o, workflows: (o.workflows || []).map(w => ({ id: w.id, name: w.name, enabled: w.enabled, lastStatus: w.lastStatus })),
+        catalogue: (o.catalogue || []).map(e => e.id), ...(o.sondes_en_alerte ? { sondes_en_alerte: o.sondes_en_alerte.slice(0, 20) } : {}) }),
+    ];
+    let o = d;
+    for (const p of paliers) {
+      o = p(o);
+      if (taille(o) <= BUDGET_DONNEES) return { ...o, allege: 'données abrégées pour tenir dans le contexte du modèle : « lire » donne le détail' };
+    }
+    // Encore trop : les listes les plus longues sont coupées, le compte reste dans le résumé.
+    const couper = (l, n) => (Array.isArray(l) && l.length > n ? l.slice(0, n) : l);
+    for (const n of [80, 40, 20]) {
+      o = { ...o, workflows: couper(o.workflows, n), services: couper(o.services, n), catalogue: couper(o.catalogue, n), actions_hub: couper(o.actions_hub, n), lectures_hub: couper(o.lectures_hub, n) };
+      if (taille(o) <= BUDGET_DONNEES) break;
+    }
+    return { ...o, allege: 'données abrégées et listes coupées pour tenir dans le contexte du modèle : « lire » donne le reste' };
   }
 
   /* Les comptes, faits une fois par le Hub : un modèle qui recompte une
