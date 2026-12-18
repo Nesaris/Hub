@@ -1296,16 +1296,17 @@ html:root[data-gamme="studio"] .page:has(>.split>.hero)>.st-duo{order:3}
   html:root[data-gamme="studio"] .st-act{font-size:12px}
   html:root[data-gamme="studio"] .hero{padding:72px 16px 16px}
 }
-/* Connexion : fond bleu, carte blanche, comme la maquette (le décor givré reste pour les autres gammes) */
-html:root:root[data-gamme="studio"] .porte.givre{--surface:#FFFFFF;--ink:#111113;--ink-soft:#5D5E66;--muted:#6F7079;--faint:#8D8E98;--accent:#1B2AFF;--well:#F4F4F5;--hair:#E1E1E6;--hair-soft:#ECECEF;
-  --g-survol:#EEF0FF;--g-focus:#FFFFFF;--g-lien:rgba(17,17,19,.22);--g-alt:#F4F4F5;--g-alt-survol:#ECECEF;--g-erreur:#E5243B;--g-place:#8D8E98;--g-btn:#111113;--g-btn-texte:#FFFFFF;
-  background:#1B2AFF;align-items:center;padding:24px;font-family:var(--sans)}
-html:root:root[data-gamme="studio"] .porte.givre.nuit{--surface:#18181C;--ink:#F2F2F4;--ink-soft:#A6A7B0;--muted:#8D8E98;--faint:#6F7079;--accent:#9FA8FF;--well:#1F1F24;--hair:#303037;--hair-soft:#26262C;
-  --g-survol:#26262C;--g-focus:#1F1F24;--g-lien:rgba(242,242,244,.3);--g-alt:#1F1F24;--g-alt-survol:#26262C;--g-btn:#F2F2F4;--g-btn-texte:#111113;background:#0E0E11}
-html:root:root[data-gamme="studio"] .porte.givre :is(.givre-fond,.givre-mains,.givre-eclat,.credit,.halos){display:none}
-html:root:root[data-gamme="studio"] .porte.givre .wiz{width:min(420px,100%);margin:auto;padding:28px;border-radius:28px;background:var(--surface);border:0;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;animation:none}
+/* Connexion : les mains blanches sur le bleu de la maquette, carte blanche aux formes rondes ; de nuit, presque noir (givre.js donne le fond) */
+html:root:root[data-gamme="studio"] .porte.givre{--paper:#1B2AFF;--surface:#FFFFFF;--ink:#111113;--ink-soft:#5D5E66;--muted:#6F7079;--faint:#8D8E98;--accent:#1B2AFF;--well:#F4F4F5;--hair:#E1E1E6;--hair-soft:#ECECEF;
+  --g-survol:#EEF0FF;--g-focus:#FFFFFF;--g-lien:rgba(17,17,19,.22);--g-alt:#F4F4F5;--g-alt-survol:#ECECEF;--g-erreur:#E5243B;--g-place:#8D8E98;--g-btn:#111113;--g-btn-texte:#FFFFFF;--g-rempli:#EEF0FF;
+  --g-rayon:28px;--g-champ:14px;--g-carte:#FFFFFF;--g-carte-bord:transparent;--g-carte-ombre:0 40px 80px -30px rgba(6,12,90,.55);--g-eclat-coeur:#FFFFFF;background:#1B2AFF;font-family:var(--sans)}
+html:root:root[data-gamme="studio"] .porte.givre.nuit{--paper:#0E0E11;--surface:#18181C;--ink:#F2F2F4;--ink-soft:#A6A7B0;--muted:#8D8E98;--faint:#6F7079;--accent:#9FA8FF;--well:#1F1F24;--hair:#303037;--hair-soft:#26262C;
+  --g-survol:#26262C;--g-focus:#1F1F24;--g-lien:rgba(242,242,244,.3);--g-alt:#1F1F24;--g-alt-survol:#26262C;--g-btn:#F2F2F4;--g-btn-texte:#111113;--g-rempli:#1F1F24;
+  --g-carte:#18181C;--g-carte-ombre:0 40px 80px -30px rgba(0,0,0,.8);background:#0E0E11}
+html:root:root[data-gamme="studio"] .porte.givre :is(.credit,.halos){display:none}
+html:root:root[data-gamme="studio"] .porte.givre .wiz{width:min(420px,100%);padding:28px;border:0}
 html:root:root[data-gamme="studio"] .porte.givre .wiz.large{width:min(560px,100%)}
-html:root:root[data-gamme="studio"] .porte.givre .wiz::before,html:root:root[data-gamme="studio"] .porte.givre .wiz::after{display:none}
+html:root:root[data-gamme="studio"] .porte.givre :is(.btn-g,.next,.alt-g){border-radius:999px}
 html:root:root[data-gamme="studio"] .porte.givre .wfoot .btn,html:root:root[data-gamme="studio"] .porte.givre .btn{border-radius:999px;box-shadow:none}
 /* Alignements : le haut du bandeau sur celui de la barre latérale, les marges de la maquette (24 à gauche, 12 à droite) */
 html:root[data-gamme="studio"] .main:has(.hero) .stage .page{padding-top:2px}

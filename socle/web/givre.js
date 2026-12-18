@@ -1,6 +1,6 @@
 // Décor « givre » de la porte d'entrée : deux mains de 55 000 points qui
 // cherchent à se toucher, derrière une vitre dépolie (la carte), sur un fond
-// de givre qui coule. Les mains s'écartent sous le pointeur, se dispersent au
+// de givre qui coule, aux couleurs de la gamme. Les mains s'écartent sous le pointeur, se dispersent au
 // clic, et se touchent quand la connexion aboutit.
 //
 // Rien de bloquant : sans WebGL, le décor ne se pose pas et la porte garde son
@@ -11,13 +11,47 @@ const GX = 1075, GY = 677;      // point de contact des deux index, dans le rep�
 const SHX = 31, SHY = 16;       // trajet de chaque main quand elles se touchent
 const BGK = 0.42;               // le fond est calculé en basse résolution, agrandi par le navigateur
 
-// Deux palettes : givre de jour, givre de nuit. Le fond (blanc, glace, lavande, eau, courbes, halo), puis les mains, puis les cristaux.
-const PALETTES = {
-  jour: { fond: [[.988, .994, 1], [.82, .915, .98], [.885, .885, .985], [.84, .955, .97], [.70, .84, .95], [.80, .93, .985]],
-    encre: [22 / 255, 38 / 255, 58 / 255], accent: [36 / 255, 170 / 255, 214 / 255], cristal: [.42, .64, .82] },
-  nuit: { fond: [[.047, .078, .118], [.071, .149, .224], [.098, .114, .231], [.055, .165, .196], [.165, .337, .463], [.11, .24, .33]],
-    encre: [.80, .89, .96], accent: [.30, .78, .93], cristal: [.55, .75, .92] },
+// Une palette par gamme, de jour et de nuit : le fond (base, deux teintes,
+// fond des courbes, courbes, halo du pointeur), les mains (encre, accent),
+// les cristaux ; puis le caractère du fond : courbes (iso), mouvement des
+// teintes (flux) et forme des cristaux (0 givre, 1 pixel carré, 2 point rond).
+// Sans gamme connue, le givre d'origine.
+const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255);
+const pal = (fond, encre, accent, cristal, iso, flux, forme) => ({ fond: fond.map(hex), encre: hex(encre), accent: hex(accent), cristal: hex(cristal), iso, flux, forme });
+const GAMMES = {
+  givre: {
+    jour: { fond: [[.988, .994, 1], [.82, .915, .98], [.885, .885, .985], [.84, .955, .97], [.70, .84, .95], [.80, .93, .985]],
+      encre: [22 / 255, 38 / 255, 58 / 255], accent: [36 / 255, 170 / 255, 214 / 255], cristal: [.42, .64, .82], iso: .48, flux: 1, forme: 0 },
+    nuit: { fond: [[.047, .078, .118], [.071, .149, .224], [.098, .114, .231], [.055, .165, .196], [.165, .337, .463], [.11, .24, .33]],
+      encre: [.80, .89, .96], accent: [.30, .78, .93], cristal: [.55, .75, .92], iso: .48, flux: 1, forme: 0 },
+  },
+  // SOMA : papier, encre et bleu électrique ; le givre devient une encre qui coule.
+  soma: {
+    jour: pal(['#F6F6F3', '#EAEAE4', '#E4E7FC', '#F0F0EB', '#C3C8F2', '#DCE0FF'], '#14161A', '#1B2AFF', '#A3A8D6', .4, .8, 0),
+    nuit: pal(['#0D0E10', '#16181C', '#1A1D33', '#121418', '#2D3363', '#23285A'], '#ECEEF1', '#8089FF', '#6E76C8', .4, .8, 0),
+  },
+  // Console : terminal, phosphore vert la nuit, blanc et bleu le jour ; des pixels au lieu des cristaux.
+  console: {
+    jour: pal(['#F7F7F8', '#EFEFF1', '#E8EFFE', '#F3F3F4', '#D2D9EA', '#E3EBFE'], '#111113', '#2563EB', '#A1A1AA', .18, .45, 1),
+    nuit: pal(['#000000', '#070807', '#0B1710', '#040404', '#1F3A2A', '#103322'], '#CFEEDD', '#7EE2A8', '#7EE2A8', .22, .45, 1),
+  },
+  // Exploitation : une carte de relief, courbes de niveau en sauge.
+  exploitation: {
+    jour: pal(['#F7F7F5', '#EDEFEA', '#E4EEE8', '#F1F2EF', '#B4CABB', '#DDEBE2'], '#24272B', '#386A50', '#9BB5A4', .85, .55, 2),
+    nuit: pal(['#141517', '#1A1C1E', '#1F2A24', '#17181B', '#3B4C42', '#24332B'], '#EDEDEE', '#A6CBB5', '#6F8F7C', .85, .55, 2),
+  },
+  // Lavande : brume rose et lavande, indigo.
+  lavande: {
+    jour: pal(['#F6E9F3', '#E6D8F6', '#DCD5FA', '#F3E2F0', '#C4B5EE', '#E9E8FF'], '#1D1F55', '#2B26F5', '#A093DA', .42, 1, 0),
+    nuit: pal(['#120F1A', '#1C1629', '#2A2045', '#17131F', '#3D3166', '#2B2650'], '#ECEAF7', '#8F8BFF', '#8F8BFF', .42, 1, 0),
+  },
+  // Studio : le bleu de la maquette, mains blanches ; de nuit, presque noir. Points ronds.
+  studio: {
+    jour: pal(['#1B2AFF', '#2232FF', '#3542FF', '#1626F2', '#4F5BFF', '#5D68FF'], '#FFFFFF', '#C9CEFF', '#FFFFFF', .3, .5, 2),
+    nuit: pal(['#0E0E11', '#141418', '#181B38', '#111114', '#272B5E', '#1E2252'], '#F2F2F4', '#9FA8FF', '#9FA8FF', .3, .5, 2),
+  },
 };
+const gamme = () => GAMMES[document.documentElement.dataset.gamme] || GAMMES.givre;
 
 const sombre = () => {
   const d = document.documentElement.dataset;
@@ -40,7 +74,7 @@ function programme(gl, vs, fs) {
 const HP = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
 
 const FS_FOND = HP + `
-uniform vec2 uRes,uM;uniform float uT;uniform vec3 c0,c1,c2,c3,c4,c5;
+uniform vec2 uRes,uM;uniform float uT,uIso,uFlux;uniform vec3 c0,c1,c2,c3,c4,c5;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+1.),f.x),f.y);}
@@ -51,10 +85,10 @@ void main(){
   vec2 r=vec2(fbm(p+2.*q+vec2(1.7,9.2)+t*.7),fbm(p+2.*q+vec2(8.3,2.8)-t*.5));
   float f=fbm(p+2.2*r);
   vec3 c=mix(c0,c1,smoothstep(.38,.82,f));
-  c=mix(c,c2,smoothstep(.42,.88,r.x)*.75);
-  c=mix(c,c3,smoothstep(.5,.95,q.y)*.55);
+  c=mix(c,c2,smoothstep(.42,.88,r.x)*.75*uFlux);
+  c=mix(c,c3,smoothstep(.5,.95,q.y)*.55*uFlux);
   float iso=abs(fract(f*8.-uT*.05)-.5);
-  c=mix(c,c4,(1.-smoothstep(.0,.05,iso))*.48*smoothstep(.28,.72,f));
+  c=mix(c,c4,(1.-smoothstep(.0,.05,iso))*uIso*smoothstep(.28,.72,f));
   float m=length((gl_FragCoord.xy-uM)/uRes.y);
   c=mix(c,c5,exp(-m*m*22.)*.45);
   float v=length((uv-vec2(.5,.42))*vec2(uRes.x/uRes.y,1.));
@@ -94,12 +128,16 @@ void main(){
   vRot=aSeed.y*6.28+uT*(aSeed.z-.5)*.5;
 }`;
 const FS_CRISTAUX = `precision mediump float;
-varying float vA,vRot,vPs;uniform vec3 uCol;
+varying float vA,vRot,vPs;uniform vec3 uCol;uniform float uForme;
 void main(){
   vec2 p=gl_PointCoord-.5;float L=length(p),a=0.;
-  for(int i=0;i<3;i++){float an=vRot+float(i)*1.0472;a=max(a,1.-smoothstep(.35,.9,abs(dot(p,vec2(-sin(an),cos(an))))*vPs));}
-  a*=1.-smoothstep(.34,.46,L);
-  a=max(a,(1.-smoothstep(.05,.12,L))*.9);
+  if(uForme>1.5){a=1.-smoothstep(.16,.22,L);}
+  else if(uForme>.5){a=1.-smoothstep(.12,.16,max(abs(p.x),abs(p.y)));}
+  else{
+    for(int i=0;i<3;i++){float an=vRot+float(i)*1.0472;a=max(a,1.-smoothstep(.35,.9,abs(dot(p,vec2(-sin(an),cos(an))))*vPs));}
+    a*=1.-smoothstep(.34,.46,L);
+    a=max(a,(1.-smoothstep(.05,.12,L))*.9);
+  }
   a*=vA;
   gl_FragColor=vec4(uCol*a,a);
 }`;
@@ -242,14 +280,15 @@ export function poserGivre(porte, carte, { donnees = '/socle/givre-mains.json' }
     if (maxv > 0.03) eveil = Math.max(eveil, 20);
   }
 
-  let pal = PALETTES.jour, nuit = null;
-  // Un choix clair ou sombre se voit tout de suite, sans attendre la prochaine vérification.
+  let pal = gamme().jour, nuit = null;
+  // Un choix clair ou sombre, ou une autre gamme, se voit tout de suite, sans attendre la prochaine vérification.
   const surTheme = new MutationObserver(() => { nuit = null; });
-  surTheme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  surTheme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-gamme'] });
   function peindre(t) {
-    if (image % 30 === 0 || nuit === null) { const n = sombre(); if (n !== nuit) { nuit = n; pal = n ? PALETTES.nuit : PALETTES.jour; porte.classList.toggle('nuit', n); } }
+    if (image % 30 === 0 || nuit === null) { const n = sombre(); if (n !== nuit) { nuit = n; porte.classList.toggle('nuit', n); } pal = gamme()[n ? 'nuit' : 'jour']; }
     fond.useProgram(FOND.p);
     fond.uniform2f(FOND.U.uRes, fondCv.width, fondCv.height); fond.uniform1f(FOND.U.uT, t);
+    fond.uniform1f(FOND.U.uIso, pal.iso); fond.uniform1f(FOND.U.uFlux, pal.flux);
     pal.fond.forEach((c, i) => fond.uniform3fv(FOND.U[`c${i}`], c));
     smx += (sx - smx) * 0.08; smy += (sy - smy) * 0.08;
     fond.uniform2f(FOND.U.uM, smx * BGK, (innerHeight - smy) * BGK);
@@ -269,7 +308,7 @@ export function poserGivre(porte, carte, { donnees = '/socle/givre-mains.json' }
     gl.useProgram(CRISTAUX.p);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufF); gl.enableVertexAttribArray(aF); gl.vertexAttribPointer(aF, 4, gl.FLOAT, false, 0, 0);
     gl.uniform2f(CRISTAUX.U.uRes, W, H); gl.uniform2f(CRISTAUX.U.uM, sx * dpr, sy * dpr); gl.uniform1f(CRISTAUX.U.uT, t); gl.uniform1f(CRISTAUX.U.uDpr, dpr);
-    gl.uniform3fv(CRISTAUX.U.uCol, pal.cristal);
+    gl.uniform3fv(CRISTAUX.U.uCol, pal.cristal); gl.uniform1f(CRISTAUX.U.uForme, pal.forme);
     gl.drawArrays(gl.POINTS, 0, NF);
     gl.disableVertexAttribArray(aF);
   }

@@ -1103,3 +1103,64 @@ html[data-gamme="lavande"] .fenetre-disposition{background:var(--l-verre);backdr
 :root .porte.givre.fin .wiz{opacity:0;transform:translateY(-10px) scale(.98);filter:blur(8px);animation:none}
 .porte.givre.fin .credit{opacity:0;transition:opacity .5s}
 @media (prefers-reduced-motion:reduce){.porte.givre .wiz{animation-duration:.3s;animation-delay:0s}.porte.givre .wiz::after{animation:none}}
+
+/* La porte givre aux couleurs de chaque gamme : mêmes mains, même gabarit,
+   le fond (givre.js), la vitre, les champs et le bouton suivent la gamme.
+   Sans gamme posée, le givre d'origine ci-dessus. */
+html:root[data-gamme] .porte.givre{--g-rayon:16px;--g-champ:10px;--g-carte:var(--surface);--g-carte-bord:var(--hair);--g-carte-ombre:0 1px 2px rgba(20,22,26,.06),0 30px 60px -30px rgba(20,22,26,.3);--g-grille:transparent}
+html:root[data-gamme] .porte.givre .givre-eclat{background:radial-gradient(closest-side,var(--g-eclat-coeur,#fff),color-mix(in srgb,var(--accent) 60%,transparent) 30%,color-mix(in srgb,var(--accent) 16%,transparent) 60%,transparent)}
+html:root[data-gamme] .porte.givre .field,html:root[data-gamme] .porte.givre .codes input,html:root[data-gamme] .porte.givre .etape-ligne,html:root[data-gamme] .porte.givre .note{border-radius:var(--g-champ)}
+html:root[data-gamme] .porte.givre :is(.btn-g,.next,.alt-g){border-radius:calc(var(--g-champ) + 2px)}
+html:root[data-gamme] .porte.givre .btn-g,html:root[data-gamme] .porte.givre .next{box-shadow:none}
+/* une vitre pleine, sans grain ni reflet, sauf en Lavande qui reste du verre */
+html:root:not([data-gamme="lavande"])[data-gamme] .porte.givre .wiz{background:var(--g-carte);border:1px solid var(--g-carte-bord);border-radius:var(--g-rayon);box-shadow:var(--g-carte-ombre);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+html:root:not([data-gamme="lavande"])[data-gamme] .porte.givre .wiz::before,html:root:not([data-gamme="lavande"])[data-gamme] .porte.givre .wiz::after{display:none}
+/* une trame nette par-dessus le fond, derrière les mains (Console, Exploitation) */
+html:root[data-gamme] .porte.givre .givre-mains{background-image:radial-gradient(circle at 1px 1px,var(--g-grille) 1px,transparent 1.4px);background-size:22px 22px}
+
+/* SOMA : papier, carte blanche, bouton encre */
+html:root[data-gamme="soma"] .porte.givre{--paper:#F6F6F3;--surface:#FFFFFF;--ink:#14161A;--ink-soft:#3E434A;--muted:#6B7178;--faint:#858B93;--accent:#1B2AFF;
+  --hair:#E5E5E0;--hair-soft:#EDEDE8;--well:#F6F6F3;--g-survol:#F1F1ED;--g-focus:#FFFFFF;--g-lien:rgba(20,22,26,.22);--g-alt:#FFFFFF;--g-alt-survol:#F6F6F3;
+  --g-erreur:#C8322B;--g-place:#A3A8AE;--g-btn:#14161A;--g-btn-texte:#F6F6F3;--g-rempli:#EEF0FF;--g-carte:rgba(255,255,255,.9);background:#F6F6F3}
+html:root[data-gamme="soma"] .porte.givre.nuit{--paper:#0D0E10;--surface:#16181B;--ink:#ECEEF1;--ink-soft:#C3C8CF;--muted:#949AA3;--faint:#6B7179;--accent:#8089FF;
+  --hair:#26292E;--hair-soft:#1C1F22;--well:#101215;--g-survol:#14161A;--g-focus:#101215;--g-lien:rgba(236,238,241,.3);--g-alt:#1B1D21;--g-alt-survol:#22252A;
+  --g-erreur:#F06B63;--g-place:#5E656D;--g-btn:#ECEEF1;--g-btn-texte:#0D0E10;--g-rempli:#1A1D31;--g-carte:rgba(22,24,27,.9);
+  --g-carte-ombre:0 1px 2px rgba(0,0,0,.5),0 30px 60px -30px rgba(0,0,0,.8);background:#0D0E10}
+
+/* Console : terminal, trame de points, coins serrés, police Geist */
+html:root[data-gamme="console"] .porte.givre{--paper:#F7F7F8;--surface:#FFFFFF;--ink:#111113;--ink-soft:#52525B;--muted:#6B6B73;--faint:#8A8A93;--accent:#2563EB;
+  --hair:#E4E4E7;--hair-soft:#EDEDEF;--well:#F7F7F8;--g-survol:#F2F2F3;--g-focus:#FFFFFF;--g-lien:rgba(17,17,19,.22);--g-alt:#FFFFFF;--g-alt-survol:#F2F2F3;
+  --g-erreur:#DC2626;--g-place:#A1A1AA;--g-btn:#111113;--g-btn-texte:#FFFFFF;--g-rempli:#E8EFFE;--g-rayon:14px;--g-champ:8px;--g-carte:rgba(255,255,255,.94);
+  --g-carte-ombre:0 0 0 1px #E4E4E7,0 24px 60px rgba(0,0,0,.12);--g-grille:rgba(17,17,19,.09);background:#F7F7F8;font-family:var(--sans)}
+html:root[data-gamme="console"] .porte.givre.nuit{--paper:#000000;--surface:#0D0D0D;--ink:#EDEDED;--ink-soft:#A3A3A3;--muted:#8A8A8A;--faint:#6B6B6B;--accent:#7EE2A8;
+  --hair:#222222;--hair-soft:#1A1A1A;--well:#141414;--g-survol:#1A1A1A;--g-focus:#141414;--g-lien:rgba(237,237,237,.3);--g-alt:#141414;--g-alt-survol:#1B1B1B;
+  --g-erreur:#FF7B72;--g-place:#5B5B5B;--g-btn:#EDEDED;--g-btn-texte:#000000;--g-rempli:#1F3A2A;--g-carte:rgba(13,13,13,.92);
+  --g-carte-ombre:0 0 0 1px #222222,0 30px 80px rgba(0,0,0,.6);--g-grille:rgba(126,226,168,.1);--g-eclat-coeur:#CFEEDD;background:#000000}
+html:root[data-gamme="console"] .porte.givre .wiz{border:0}
+
+/* Exploitation : courbes de niveau sauge, trame fine, carte neutre */
+html:root[data-gamme="exploitation"] .porte.givre{--paper:#F7F7F5;--surface:#FFFFFF;--ink:#24272B;--ink-soft:#4F565D;--muted:#646A71;--faint:#7C8288;--accent:#386A50;
+  --hair:#E1E3DE;--hair-soft:#EBECE8;--well:#F7F7F5;--g-survol:#F0F1EE;--g-focus:#FFFFFF;--g-lien:rgba(36,39,43,.22);--g-alt:#FFFFFF;--g-alt-survol:#F0F1EE;
+  --g-erreur:#AD4E4E;--g-place:#9AA0A6;--g-btn:#386A50;--g-btn-texte:#FFFFFF;--g-rempli:#E4EEE8;--g-rayon:12px;--g-champ:8px;--g-carte:rgba(255,255,255,.92);
+  --g-carte-ombre:0 0 0 1px #E1E3DE,0 16px 48px rgba(40,50,43,.12);--g-grille:rgba(56,106,80,.08);background:#F7F7F5;font-family:var(--sans)}
+html:root[data-gamme="exploitation"] .porte.givre.nuit{--paper:#141517;--surface:#18191C;--ink:#EDEDEE;--ink-soft:#B9BBC0;--muted:#979AA2;--faint:#7E828A;--accent:#A6CBB5;
+  --hair:#2A2C30;--hair-soft:#222427;--well:#1E2023;--g-survol:#222427;--g-focus:#1E2023;--g-lien:rgba(237,237,238,.3);--g-alt:#1E2023;--g-alt-survol:#25272B;
+  --g-erreur:#E39595;--g-place:#686C73;--g-btn:#A6CBB5;--g-btn-texte:#141517;--g-rempli:#212C26;--g-carte:rgba(24,25,28,.92);
+  --g-carte-ombre:0 0 0 1px #2A2C30,0 16px 48px rgba(0,0,0,.5);--g-grille:rgba(166,203,181,.07);background:#141517}
+html:root[data-gamme="exploitation"] .porte.givre .wiz{border:0}
+
+/* Lavande : verre clair sur brume lavande, bouton indigo, Poppins */
+html:root[data-gamme="lavande"] .porte.givre{--paper:#F3E9F4;--surface:rgba(255,255,255,.6);--ink:#1D1F55;--ink-soft:#3A3B66;--muted:#6E6E86;--faint:#9C9CB0;--accent:#2B26F5;
+  --hair:rgba(140,120,200,.26);--hair-soft:rgba(140,120,200,.16);--well:rgba(255,255,255,.62);--g-survol:rgba(255,255,255,.78);--g-focus:rgba(255,255,255,.9);
+  --g-lien:rgba(29,31,85,.25);--g-alt:rgba(255,255,255,.5);--g-alt-survol:rgba(255,255,255,.8);--g-erreur:#D6455D;--g-place:#A09CB8;
+  --g-btn:#2B26F5;--g-btn-texte:#FFFFFF;--g-rempli:#F1ECFB;--g-rayon:24px;--g-champ:12px;background:#F3E9F4;font-family:var(--sans)}
+html:root[data-gamme="lavande"] .porte.givre.nuit{--paper:#14121C;--surface:rgba(29,26,40,.55);--ink:#ECEAF7;--ink-soft:#C6C2DA;--muted:#9A95AF;--faint:#6E6984;--accent:#8F8BFF;
+  --hair:rgba(190,180,255,.16);--hair-soft:rgba(190,180,255,.1);--well:rgba(20,18,28,.55);--g-survol:rgba(29,26,40,.75);--g-focus:rgba(29,26,40,.9);
+  --g-lien:rgba(236,234,247,.3);--g-alt:rgba(255,255,255,.05);--g-alt-survol:rgba(255,255,255,.1);--g-erreur:#F07A8C;--g-place:#6E6984;
+  --g-btn:#8F8BFF;--g-btn-texte:#14121C;--g-rempli:#25233F;background:#14121C}
+html:root[data-gamme="lavande"] .porte.givre .wiz{border-radius:var(--g-rayon);background:linear-gradient(160deg,rgba(255,255,255,.66),rgba(246,238,252,.38) 55%,rgba(255,255,255,.5));
+  border-color:rgba(255,255,255,.92);box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(140,120,200,.14),0 34px 70px -28px rgba(40,30,90,.36),0 10px 24px -12px rgba(40,30,90,.18)}
+html:root[data-gamme="lavande"] .porte.givre.nuit .wiz{background:linear-gradient(160deg,rgba(44,38,64,.62),rgba(24,20,36,.42) 55%,rgba(36,31,54,.56));border-color:rgba(190,180,255,.18);
+  box-shadow:inset 0 1px 0 rgba(220,210,255,.14),0 0 0 1px rgba(0,0,0,.25),0 34px 70px -28px rgba(0,0,0,.7)}
+html:root[data-gamme="lavande"] .porte.givre.nuit .wiz::after{background:linear-gradient(90deg,transparent,rgba(220,210,255,.1),transparent)}
