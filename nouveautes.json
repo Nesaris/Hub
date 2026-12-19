@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.36.8",
+    "date": "2026-12-19",
+    "points": [
+      "Les services qui embarquent l’écran de connexion du Hub reçoivent un réglage « Décor de l’écran de connexion » : les deux mains (par défaut) ou l’ange déchu, au choix pour chaque service dans Services → Configurer."
+    ]
+  },
+  {
     "version": "0.36.7",
     "date": "2026-12-18",
     "points": [

@@ -79,3 +79,22 @@ test('navigateur : choix gardé par application, « par défaut » rend celle du
     assert.deepEqual(vus, ['droite', 'haut', 'haut']);
   } finally { delete globalThis.document; delete globalThis.localStorage; delete globalThis.addEventListener; }
 });
+
+test('SOCLE_DECOR : les deux mains par défaut (page inchangée), l’ange déchu en data-decor, toute autre valeur arrête le démarrage', async () => {
+  const { DECORS, definirDecor } = await import('../src/index.js');
+  assert.deepEqual(DECORS, ['mains', 'ange']);
+  assert.equal(lireConfig(SPEC_SOCLE, {}).decor, 'mains');
+  assert.equal(lireConfig(SPEC_SOCLE, { SOCLE_DECOR: 'ange' }).decor, 'ange');
+  assert.throws(() => lireConfig(SPEC_SOCLE, { SOCLE_DECOR: 'dragon' }), /SOCLE_DECOR/);
+  const page = '<html lang="fr"><head></head></html>';
+  assert.doesNotMatch(avecDisposition(page), /data-decor/);
+  assert.match(avecDisposition(page, { decor: 'ange' }), /^<html lang="fr" data-disposition="gauche" data-disposition-defaut="gauche" data-decor="ange">/);
+  assert.doesNotMatch(avecDisposition(page, { decor: '"><script>' }), /data-decor|<script/);
+  definirDecor('ange');
+  assert.match(avecDisposition(page), /data-decor="ange"/);
+  definirDecor('nimporte');
+  assert.doesNotMatch(avecDisposition(page), /data-decor/);
+  // La porte lit le décor du service quand l'application n'en impose pas.
+  const compte = fs.readFileSync(path.join(WEB, 'compte.js'), 'utf8');
+  assert.match(compte, /decor = document\.documentElement\.dataset\.decor === 'ange' \? 'ange' : 'givre'/);
+});

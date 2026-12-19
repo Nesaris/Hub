@@ -433,9 +433,10 @@ function grouper(reglages) {
 
 // Promesse résolue quand la session est complète : le service peut alors
 // monter son interface. marque : nœud du logo (optionnel).
-// decor : « givre » (par défaut) pose les deux mains en points derrière la carte, « ange » l'ange déchu en points ;
+// decor : « givre » pose les deux mains en points derrière la carte, « ange » l'ange déchu en points ;
+// sans decor, celui du service (data-decor de la page, SOCLE_DECOR), les mains par défaut ;
 // « aucun » garde la porte simple (givre.js), seulement si un écran de la porte s'affiche vraiment.
-export function porte({ api, service, marque = null, sousTitre = '', decor = 'givre' }) {
+export function porte({ api, service, marque = null, sousTitre = '', decor = document.documentElement.dataset.decor === 'ange' ? 'ange' : 'givre' }) {
   return new Promise(resolve => {
     const wiz = h('div', { class: 'wiz' });
     const enGivre = decor === 'givre' || decor === 'ange';

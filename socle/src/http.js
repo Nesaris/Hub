@@ -215,12 +215,19 @@ export const GAMMES = ['soma', 'console', 'exploitation', 'lavande', 'studio'];
 export const DISPOSITIONS = ['gauche', 'haut', 'bas', 'droite'];
 let dispositionServie = 'gauche';
 export function definirDisposition(d) { dispositionServie = DISPOSITIONS.includes(d) ? d : 'gauche'; }
+// Le décor de l'écran de connexion (SOCLE_DECOR, posé par le Hub) : les deux mains
+// par défaut, rien à ajouter à la page ; un autre décor part en data-decor.
+export const DECORS = ['mains', 'ange'];
+let decorServi = 'mains';
+export function definirDecor(d) { decorServi = DECORS.includes(d) ? d : 'mains'; }
 const CHOIX_PERSONNEL = "try{var d=localStorage.getItem('socle.disposition');if(/^(gauche|haut|bas|droite)$/.test(d))document.documentElement.setAttribute('data-disposition',d)}catch(e){}";
 /** La page avec sa disposition : celle du service, et le choix de la personne lu avant tout rendu. */
-export function avecDisposition(html, { disposition = dispositionServie, nonce = '' } = {}) {
+export function avecDisposition(html, { disposition = dispositionServie, nonce = '', decor = decorServi } = {}) {
   const d = DISPOSITIONS.includes(disposition) ? disposition : 'gauche';
   let rendu = html.replaceAll('__DISPOSITION__', d).replace(/<html\b([^>]*)>/i, (tout, attributs) =>
     /\sdata-disposition=/.test(attributs) ? tout : `<html${attributs} data-disposition="${d}" data-disposition-defaut="${d}">`);
+  if (decor !== 'mains' && DECORS.includes(decor)) rendu = rendu.replace(/<html\b([^>]*)>/i, (tout, attributs) =>
+    /\sdata-decor=/.test(attributs) ? tout : `<html${attributs} data-decor="${decor}">`);
   if (nonce && /^[\w+/=-]{1,200}$/.test(nonce)) rendu = rendu.replace(/<head\b[^>]*>/i, tete => `${tete}<script nonce="${nonce}">${CHOIX_PERSONNEL}</script>`);
   return rendu;
 }

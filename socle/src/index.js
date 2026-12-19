@@ -8,7 +8,7 @@ import { Journal } from './journal.js';
 import { Limiteur } from './limiteur.js';
 import { Comptes } from './comptes.js';
 import { Portail } from './portail.js';
-import { GAMMES, DISPOSITIONS, definirDisposition, listeConfiance } from './http.js';
+import { GAMMES, DISPOSITIONS, DECORS, definirDisposition, definirDecor, listeConfiance } from './http.js';
 import { definirCodes } from './codes.js';
 import { Postier, adresseValide } from './courriel.js';
 import { notificateur } from './notifications.js';
@@ -72,6 +72,8 @@ export const SPEC_SOCLE = {
   // Où se tient le menu (à gauche, en haut, en bas, à droite) : posée par le Hub,
   // et chaque personne peut en choisir une autre dans l'application.
   disposition: { env: 'SOCLE_DISPOSITION', type: 'choix', parmi: DISPOSITIONS, defaut: 'gauche' },
+  // Décor de l'écran de connexion : les deux mains ou l'ange déchu, en points aux couleurs de la gamme.
+  decor: { env: 'SOCLE_DECOR', type: 'choix', parmi: DECORS, defaut: 'mains' },
   // Administration des comptes déléguée au Hub : jeton à lui seul, généré par
   // le Hub, distinct du jeton de service. Absent : aucune délégation.
   jetonAdminHub: { env: 'SOCLE_JETON_ADMIN_HUB', type: 'secret', min: 32 },
@@ -110,6 +112,7 @@ export async function demarrerSocle({ service, db, dossier, env = process.env, l
   const cfg = lireConfig(SPEC_SOCLE, env);
   controlerEnsemble(cfg);
   definirDisposition(cfg.disposition);
+  definirDecor(cfg.decor);
   reglerArgon({ m: cfg.argonM, t: cfg.argonT, p: cfg.argonP, poivre: cfg.poivre, poivreAncien: cfg.poivreAncien });
   const coffre = new Coffre({ cle: cfg.cle, fichier: path.join(dossier, 'cles', 'socle.key'), ancienne: cfg.cleAncienne });
   // Chaque ligne du journal part aussi sur la sortie standard : les journaux du

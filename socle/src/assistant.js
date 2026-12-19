@@ -28,6 +28,8 @@ export const REGLAGES_SOCLE = [
     aide: 'Adresses ou plages du relais inverse (Caddy, Traefik, Nginx…) placé devant le service, séparées par des virgules. Lui seul peut dire l’adresse réelle du visiteur. Vide : aucun relais.' },
   { env: 'SOCLE_THEME', groupe: 'Apparence', libelle: 'Gamme de l’interface', aide: 'Couleurs et style de l’interface.',
     noms: { soma: 'SOMA', console: 'Console', exploitation: 'Exploitation', lavande: 'Lavande', studio: 'Studio' } },
+  { env: 'SOCLE_DECOR', groupe: 'Apparence', libelle: 'Décor de l’écran de connexion', aide: 'Dessiné en points aux couleurs de la gamme, derrière la carte de connexion.',
+    noms: { mains: 'Les deux mains', ange: 'L’ange déchu' } },
   { env: 'SOCLE_SESSION_HEURES', groupe: 'Accès', libelle: 'Durée d’une session (heures)', aide: 'Au-delà, il faut se reconnecter, même en activité.', avance: true },
   { env: 'SOCLE_INACTIVITE_MINUTES', groupe: 'Accès', libelle: 'Déconnexion après inactivité (minutes)', aide: 'Une session sans requête pendant ce temps se ferme.', avance: true },
   { env: 'SOCLE_CONTACT_SECURITE', groupe: 'Accès', libelle: 'Contact pour signaler une faille', exemple: 'mailto:securite@exemple.org',

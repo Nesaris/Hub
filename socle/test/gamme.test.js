@@ -19,8 +19,8 @@ function rendre(gamme) {
   return corps;
 }
 
-test('SOCLE_THEME : soma par défaut, console, exploitation et lavande admises, toute autre valeur arrête le démarrage', () => {
-  assert.deepEqual(GAMMES, ['soma', 'console', 'exploitation', 'lavande']);
+test('SOCLE_THEME : soma par défaut, console, exploitation, lavande et studio admises, toute autre valeur arrête le démarrage', () => {
+  assert.deepEqual(GAMMES, ['soma', 'console', 'exploitation', 'lavande', 'studio']);
   assert.equal(lireConfig(SPEC_SOCLE, { SOCLE_THEME: 'lavande' }).gamme, 'lavande');
   assert.equal(lireConfig(SPEC_SOCLE, { SOCLE_THEME: 'exploitation' }).gamme, 'exploitation');
   assert.equal(lireConfig(SPEC_SOCLE, {}).gamme, 'soma');
