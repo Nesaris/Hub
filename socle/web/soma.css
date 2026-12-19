@@ -1103,6 +1103,9 @@ html[data-gamme="lavande"] .fenetre-disposition{background:var(--l-verre);backdr
 :root .porte.givre.fin .wiz{opacity:0;transform:translateY(-10px) scale(.98);filter:blur(8px);animation:none}
 .porte.givre.fin .credit{opacity:0;transition:opacity .5s}
 @media (prefers-reduced-motion:reduce){.porte.givre .wiz{animation-duration:.3s;animation-delay:0s}.porte.givre .wiz::after{animation:none}}
+/* motif « ange » sur grand écran : l'ange à gauche, la carte à droite dans le vide du tableau */
+.porte.givre.carte-droite{justify-content:flex-end;padding-right:max(6vw,32px)}
+:root .porte.givre.carte-droite .wiz{margin:0 0 24px}
 
 /* La porte givre aux couleurs de chaque gamme : mêmes mains, même gabarit,
    le fond (givre.js), la vitre, les champs et le bouton suivent la gamme.

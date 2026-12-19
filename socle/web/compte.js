@@ -433,20 +433,20 @@ function grouper(reglages) {
 
 // Promesse résolue quand la session est complète : le service peut alors
 // monter son interface. marque : nœud du logo (optionnel).
-// decor : « givre » (par défaut) pose les deux mains en points derrière une vitre dépolie ; « aucun » garde la porte simple
-// (givre.js), seulement si un écran de la porte s'affiche vraiment.
+// decor : « givre » (par défaut) pose les deux mains en points derrière la carte, « ange » l'ange déchu en points ;
+// « aucun » garde la porte simple (givre.js), seulement si un écran de la porte s'affiche vraiment.
 export function porte({ api, service, marque = null, sousTitre = '', decor = 'givre' }) {
   return new Promise(resolve => {
     const wiz = h('div', { class: 'wiz' });
-    const enGivre = decor === 'givre';
+    const enGivre = decor === 'givre' || decor === 'ange';
     const racine = h('div', { class: 'porte' }, h('div', { class: 'halos', 'aria-hidden': 'true' }, h('i'), h('i')), wiz,
-      h('div', { class: 'credit', text: enGivre ? 'Frôle les mains · clic pour disperser' : `${service} · Codex64` }));
+      h('div', { class: 'credit', text: enGivre ? `Frôle ${decor === 'ange' ? 'l’ange' : 'les mains'} · clic pour disperser` : `${service} · Codex64` }));
     document.body.append(racine);
     let givre = null, givreDemande = false;
     const poserDecor = () => {
-      if (decor !== 'givre' || givreDemande) return;
+      if (!enGivre || givreDemande) return;
       givreDemande = true;
-      import('./givre.js').then(m => { if (racine.isConnected) givre = m.poserGivre(racine, wiz); }).catch(() => { /* décor absent : la porte ordinaire */ });
+      import('./givre.js').then(m => { if (racine.isConnected) givre = m.poserGivre(racine, wiz, { motif: decor === 'ange' ? 'ange' : 'mains' }); }).catch(() => { /* décor absent : la porte ordinaire */ });
     };
     const fermer = () => { givre?.arreter(); racine.remove(); };
 
@@ -486,7 +486,7 @@ export function porte({ api, service, marque = null, sousTitre = '', decor = 'gi
       if (e.session.niveau === 'inscription') return inscription(e);
       if (e.session.compte.facteurs.secours === 0) return codesSecours(e);
       if (e.assistant?.doit) return e.session.compte.role === 'admin' ? assistant(e) : attenteAssistant(e);
-      // Avec le givre, les deux mains se touchent avant que la porte s'efface.
+      // Avec le givre, le geste final (les mains se touchent, l'ange se relève) avant que la porte s'efface.
       if (givre) { givre.toucher(true); racine.classList.add('fin'); setTimeout(() => { givre.arreter(); racine.remove(); }, 1400); }
       else fermer();
       resolve(e);

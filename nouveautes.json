@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.36.7",
+    "date": "2026-12-18",
+    "points": [
+      "Nouveau décor pour l’écran de connexion : l’ange déchu, d’après Cabanel (1847), en 60 000 points. Il prend les couleurs de chaque gamme, de jour comme de nuit ; sur grand écran l’ange occupe la gauche et la carte se pose à droite, sur téléphone l’ange passe au-dessus de la carte.",
+      "Comme les mains, les points s’écartent sous le pointeur et se dispersent au clic ; à la connexion, l’aile s’ouvre et l’ange se relève avant que la porte s’efface."
+    ]
+  },
+  {
     "version": "0.36.6",
     "date": "2026-12-18",
     "points": [
