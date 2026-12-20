@@ -14,7 +14,7 @@ import { archiveGithub, cibleDeConstruction, depotGithub, reempaqueter, referenc
 import { fuseau, render } from './manifest/template.js';
 import { containerName } from './runtime.js';
 import { HttpError, id, log, parseDuration, sleep } from './util/common.js';
-import { gammePour, reglageTheme, pileSuitLaGamme, gammeRecue, composeLitToutes, composeLitApparence, reglageDisposition, dispositionPour, pileSuitLaDisposition } from './theme.js';
+import { gammePour, reglageTheme, pileSuitLaGamme, gammeRecue, composeLitToutes, composeLitApparence, composeLitStudio, reglageDisposition, dispositionPour, pileSuitLaDisposition } from './theme.js';
 
 const secretKeysOf = m => (m.config || []).filter(f => f.type === 'secret').map(f => f.key);
 const NAME_RE = /^[a-z0-9][a-z0-9-]{1,30}$/;
@@ -162,7 +162,7 @@ export function imageEpinglee(m, cfg) {
   return v !== undefined && v !== '' && def !== undefined && v !== def;
 }
 
-export function composeVars(inst, m, cfg, fournisseur = () => null, exposition = 'loopback', ui = '', gamme = 'soma', disposition = 'gauche') {
+export function composeVars(inst, m, cfg, fournisseur = () => null, exposition = 'loopback', ui = '', gamme = 'soma', disposition = 'gauche', studio = false) {
   const ports = m.install.ports || [];
 
   /* ---------- les services dont celui-ci dépend ----------
@@ -214,7 +214,7 @@ export function composeVars(inst, m, cfg, fournisseur = () => null, exposition =
     // que comprend le socle qui la lit (voir theme.js).
     'hub.theme': gammeRecue(gamme, 'premieres'),
     'hub.gamme': gammeRecue(gamme, 'exploitation'),
-    'hub.apparence': gammeRecue(gamme, 'toutes'),
+    'hub.apparence': gammeRecue(gamme, studio ? 'studio' : 'toutes'),
     // Où se tient le menu par défaut (page Thème) ; chacun peut en choisir une autre dans l'application.
     'hub.disposition': disposition,
     ...Object.fromEntries(ports.map(p => ['port.' + p.name, p.container])),
@@ -950,9 +950,11 @@ export class Services {
   lisentToutesLesGammes() { return new Set(this.db.setting('services_toutes_gammes', [])); }
   /** Les services dont le Compose lit {{hub.apparence}} (toutes les gammes), relevés au déploiement. */
   lisentLApparence() { return new Set(this.db.setting('services_apparence', [])); }
-  /** Ce que comprend le socle d'un service : « toutes », « exploitation » ou « premieres ». */
-  niveauGamme(id, apparence = this.lisentLApparence(), toutes = this.lisentToutesLesGammes()) {
-    return apparence.has(id) ? 'toutes' : toutes.has(id) ? 'exploitation' : 'premieres';
+  /** Les services dont le Compose annonce la gamme Studio (« # hub-gammes: studio »), relevés au déploiement. */
+  connaissentStudio() { return new Set(this.db.setting('services_studio', [])); }
+  /** Ce que comprend le socle d'un service : « studio », « toutes », « exploitation » ou « premieres ». */
+  niveauGamme(id, apparence = this.lisentLApparence(), toutes = this.lisentToutesLesGammes(), studio = this.connaissentStudio()) {
+    return apparence.has(id) ? (studio.has(id) ? 'studio' : 'toutes') : toutes.has(id) ? 'exploitation' : 'premieres';
   }
 
   /** Les services dont la pile pose SOCLE_DISPOSITION (leur Compose lit {{hub.disposition}}). */
@@ -1100,9 +1102,9 @@ export class Services {
     const smtp = smtpPourService(reglageCourriel(this.db, this.vault), cfg);
     // Le formulaire de support du Hub, pour un service qui n'a pas le sien (Réglages → Signalement).
     const support = supportPourService(lireSupport(this.db), m, cfg);
-    const rendered = renderCompose(tpl, composeVars(inst, m, { ...cfg, ...smtp, ...support }, cap => this.fournisseurPour(cap, inst), expo, ui, gammePour(reglageTheme(this.db), inst.id), dispositionPour(reglageDisposition(this.db), inst.id)));
+    const rendered = renderCompose(tpl, composeVars(inst, m, { ...cfg, ...smtp, ...support }, cap => this.fournisseurPour(cap, inst), expo, ui, gammePour(reglageTheme(this.db), inst.id), dispositionPour(reglageDisposition(this.db), inst.id), composeLitStudio(tpl)));
     checkCompose(rendered, m);
-    for (const [cle, lit, ensemble] of [['services_toutes_gammes', composeLitToutes(tpl), this.lisentToutesLesGammes()], ['services_apparence', composeLitApparence(tpl), this.lisentLApparence()]]) {
+    for (const [cle, lit, ensemble] of [['services_toutes_gammes', composeLitToutes(tpl), this.lisentToutesLesGammes()], ['services_apparence', composeLitApparence(tpl), this.lisentLApparence()], ['services_studio', composeLitStudio(tpl), this.connaissentStudio()]]) {
       if (lit === ensemble.has(inst.id)) continue;
       if (lit) ensemble.add(inst.id); else ensemble.delete(inst.id);
       this.db.setSetting(cle, [...ensemble]);

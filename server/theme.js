@@ -10,6 +10,12 @@
 // les gammes, Lavande comprise. Une gamme qu'un service ne connaît pas lui
 // arrive en SOMA.
 //
+// Studio est venue après : pour la recevoir par {{hub.apparence}}, le Compose
+// d'un service le dit par une ligne de commentaire, « # hub-gammes: studio ».
+// Un commentaire et pas une variable : un Hub plus ancien refuserait une
+// variable inconnue et bloquerait la mise à jour, il ignore un commentaire
+// (et continue d'envoyer SOMA à la place de Studio).
+//
 // Deux façons de choisir, page Thème : une gamme pour tout, ou une par
 // service (le Hub compris, sous la clé « hub »). En mode par service, ce qui
 // n'a pas de choix propre prend la gamme commune.
@@ -34,7 +40,10 @@ export const composeLitToutes = texte => /\{\{\s*hub\.gamme\s*\}\}/.test(texte |
 export const composeLitApparence = texte => /\{\{\s*hub\.apparence\s*\}\}/.test(texte || '');
 // Studio est propre au Hub : aucun socle de service publié ne la connaît, elle leur arrive en SOMA.
 export const GAMMES_SERVICES = ['soma', 'console', 'exploitation', 'lavande'];
-export const gammesOffertes = niveau => (niveau === 'toutes' ? GAMMES_SERVICES : niveau === 'exploitation' ? GAMMES_EXPLOITATION : GAMMES_PREMIERES);
+// Ce que comprend un socle qui connaît aussi Studio (son Compose l'annonce).
+export const GAMMES_STUDIO = [...GAMMES_SERVICES, 'studio'];
+export const composeLitStudio = texte => /^[ \t]*#[ \t]*hub-gammes[ \t]*:[^\n]*\bstudio\b/m.test(texte || '');
+export const gammesOffertes = niveau => (niveau === 'studio' ? GAMMES_STUDIO : niveau === 'toutes' ? GAMMES_SERVICES : niveau === 'exploitation' ? GAMMES_EXPLOITATION : GAMMES_PREMIERES);
 /** La gamme qu'un service reçoit vraiment : la sienne s'il la connaît, sinon SOMA. */
 export const gammeRecue = (g, niveau) => (gammesOffertes(niveau).includes(g) ? g : 'soma');
 export const MODES_THEME = ['commun', 'service'];

@@ -2011,6 +2011,24 @@ test('thème : seuls les services qui lisent la gamme et dont la gamme a changé
   assert.deepEqual(s.appliquerGamme('admin', avantLavande), ['mapmylan']);
   await new Promise(r => setImmediate(r));
   assert.deepEqual(faits, ['a']);
+  // Studio : seul un service dont le Compose annonce « # hub-gammes: studio » la reçoit ; les autres restent en SOMA.
+  reglage.theme_services = 'studio';
+  assert.deepEqual(s.gammesDesServices(), { a: 'soma', b: 'soma' });
+  reglage.services_studio = ['a'];
+  assert.deepEqual(s.gammesDesServices(), { a: 'studio', b: 'soma' });
+});
+
+test('gamme Studio : annoncée par un commentaire du Compose, rendue par {{hub.apparence}} au seul service qui l’annonce', async () => {
+  const { composeLitStudio, gammesOffertes } = await import('../server/theme.js');
+  const { composeVars, renderCompose } = await import('../server/services.js');
+  assert.equal(composeLitStudio('services:\n  # hub-gammes: studio\n  x:\n'), true);
+  assert.equal(composeLitStudio('SOCLE_THEME: "{{hub.apparence}}"'), false);
+  assert.equal(composeLitStudio('image: studio:1 # hub-gammes: studio'), false, 'seulement une ligne de commentaire');
+  assert.deepEqual(gammesOffertes('studio'), ['soma', 'console', 'exploitation', 'lavande', 'studio']);
+  const inst = { name: 'x', url: 'http://x', stack: 3 };
+  const rendu = studio => renderCompose('{{hub.apparence}}', composeVars(inst, { install: {} }, {}, () => null, 'loopback', '', 'studio', 'gauche', studio));
+  assert.equal(rendu(false), 'soma', 'un socle qui ne l’annonce pas la refuserait au démarrage');
+  assert.equal(rendu(true), 'studio');
 });
 
 test('minHubVersion : un service qui demande un Hub plus récent est refusé avant tout appel à Docker', async () => {
