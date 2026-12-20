@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.36.9",
+    "date": "2026-12-20",
+    "points": [
+      "La gamme Studio passe dans le socle partagé : les services qui la choisissent ont enfin son apparence (fond gris clair, menu flottant, boutons ronds, police Hanken Grotesk) et sa page de connexion bleue, assistant de première configuration compris, comme le Hub."
+    ]
+  },
+  {
     "version": "0.36.8",
     "date": "2026-12-19",
     "points": [

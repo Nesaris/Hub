@@ -95,6 +95,17 @@ test('gamme Lavande : chaque jeton de SOMA redéfini en clair et en sombre, comp
   assert.match(fs.readFileSync(path.join(WEB, 'polices', 'OFL-poppins.txt'), 'utf8'), /SIL Open Font License/);
 });
 
+test('gamme Studio : jetons clair et sombre, connexion et police servies par le socle (les services l’ont comme le Hub)', () => {
+  const css = fs.readFileSync(path.join(WEB, 'soma.css'), 'utf8');
+  assert.match(css, /html:root\[data-gamme="studio"\]\{[^}]*--paper:#E7E7EB/);
+  assert.match(css, /html:root\[data-gamme="studio"\]\[data-theme="dark"\]\{[^}]*--paper:#0E0E11/);
+  assert.match(css, /html:root:root\[data-gamme="studio"\] \.porte\.givre\{[^}]*--g-carte:#FFFFFF/);
+  assert.match(css, /html:root:root\[data-gamme="studio"\] \.porte\.givre\.nuit\{/);
+  for (const w of [400, 500, 600, 700, 800]) assert.ok(fs.existsSync(path.join(WEB, 'polices', `hanken-grotesk-latin-${w}-normal.woff2`)));
+  assert.match(fs.readFileSync(path.join(WEB, 'polices', 'OFL-hanken-grotesk.txt'), 'utf8'), /SIL Open Font License/);
+  assert.match(fs.readFileSync(path.join(WEB, 'gammes-polices.css'), 'utf8'), /Hanken Grotesk/);
+});
+
 test('fichiers sous /v/<version>/ : la page porte sa version, le préfixe est retiré, cache durable pour la version courante seulement', () => {
   const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'version-'));
   fs.writeFileSync(path.join(dossier, 'index.html'), '<script src="/v/__VERSION__/app.js"></script>');

@@ -1167,3 +1167,326 @@ html:root[data-gamme="lavande"] .porte.givre .wiz{border-radius:var(--g-rayon);b
 html:root[data-gamme="lavande"] .porte.givre.nuit .wiz{background:linear-gradient(160deg,rgba(44,38,64,.62),rgba(24,20,36,.42) 55%,rgba(36,31,54,.56));border-color:rgba(190,180,255,.18);
   box-shadow:inset 0 1px 0 rgba(220,210,255,.14),0 0 0 1px rgba(0,0,0,.25),0 34px 70px -28px rgba(0,0,0,.7)}
 html:root[data-gamme="lavande"] .porte.givre.nuit .wiz::after{background:linear-gradient(90deg,transparent,rgba(220,210,255,.1),transparent)}
+
+/* ---------- Gamme Studio : la maquette du Hub, partagée avec les services ----------
+ * Police Hanken Grotesk servie par le Hub (SIL OFL 1.1, @fontsource/hanken-grotesk 5),
+ * fond gris clair, barre latérale flottante arrondie, pastilles et boutons ronds,
+ * cartes sans ombre portée. Seuls les jetons et l'apparence changent : aucune
+ * structure, donc les replis sans chevauchement de SOMA restent valables.
+ * Les gammes Console, Exploitation et Lavande ne sont pas touchées. */
+@font-face{font-family:"Hanken Grotesk";font-style:normal;font-display:swap;font-weight:400;src:url(polices/hanken-grotesk-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Hanken Grotesk";font-style:normal;font-display:swap;font-weight:500;src:url(polices/hanken-grotesk-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Hanken Grotesk";font-style:normal;font-display:swap;font-weight:600;src:url(polices/hanken-grotesk-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Hanken Grotesk";font-style:normal;font-display:swap;font-weight:700;src:url(polices/hanken-grotesk-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Hanken Grotesk";font-style:normal;font-display:swap;font-weight:800;src:url(polices/hanken-grotesk-latin-800-normal.woff2) format("woff2")}
+
+html:root[data-gamme="studio"]{
+  --paper:#E7E7EB;--band:#1B2AFF;--band-ink:#FFFFFF;--surface:#FFFFFF;--well:#F7F7F8;--hair:#E1E1E6;--hair-soft:#ECECEF;
+  --ink:#111113;--ink-soft:#5D5E66;--muted:#6F7079;--faint:#8D8E98;
+  --accent:#1B2AFF;--wash:#EEF0FF;--alarm:#E5243B;--alarm-wash:#FCDDE1;--warn:#D99700;--warn-wash:#FFF0C2;
+  --ok:#13A86B;--ok-wash:#D9F2E6;--on-ink:#FFFFFF;
+  --lift:none;--lift-hi:0 12px 40px rgba(17,17,19,.16);--grain:0;
+  --sans:"Hanken Grotesk","Helvetica Neue",Arial,sans-serif;
+  --r-ctl:999px;--r-carte:22px;--ecart:12px;--rail:260px;--gouttiere:24px;
+}
+html:root[data-gamme="studio"][data-theme="dark"]{
+  --paper:#0E0E11;--surface:#18181C;--well:#1F1F24;--hair:#303037;--hair-soft:#26262C;
+  --ink:#F2F2F4;--ink-soft:#A6A7B0;--muted:#8D8E98;--faint:#6F7079;
+  --accent:#9FA8FF;--wash:#1C2050;--alarm:#FF8A96;--alarm-wash:#3D141A;--warn:#F2CB63;--warn-wash:#3A2E0A;
+  --ok:#6FD9A6;--ok-wash:#12382A;--on-ink:#0E0E11;
+  --lift-hi:0 12px 40px rgba(0,0,0,.5);
+}
+@media (prefers-color-scheme:dark){html:root[data-gamme="studio"]:not([data-theme="light"]){
+  --paper:#0E0E11;--surface:#18181C;--well:#1F1F24;--hair:#303037;--hair-soft:#26262C;
+  --ink:#F2F2F4;--ink-soft:#A6A7B0;--muted:#8D8E98;--faint:#6F7079;
+  --accent:#9FA8FF;--wash:#1C2050;--alarm:#FF8A96;--alarm-wash:#3D141A;--warn:#F2CB63;--warn-wash:#3A2E0A;
+  --ok:#6FD9A6;--ok-wash:#12382A;--on-ink:#0E0E11;
+  --lift-hi:0 12px 40px rgba(0,0,0,.5);
+}}
+html:root[data-gamme="studio"] body{font-size:14.5px}
+html:root[data-gamme="studio"] h1,html:root[data-gamme="studio"] h2,html:root[data-gamme="studio"] h3,html:root[data-gamme="studio"] h4{font-weight:700;letter-spacing:-.02em}
+html:root[data-gamme="studio"] .title{font-size:34px;font-weight:800;letter-spacing:-.035em}
+html:root[data-gamme="studio"] .lede{font-size:14.5px;color:var(--ink-soft)}
+html:root[data-gamme="studio"] .mono{font-size:.92em}
+/* barre latérale flottante */
+@media (min-width:761px){
+  html:root[data-gamme="studio"] .rail{background:var(--surface);border-radius:26px;margin:12px 0 12px 12px;padding:18px 12px;height:calc(100% - 24px);box-shadow:0 0 0 1px rgba(17,17,19,.06),0 2px 4px rgba(17,17,19,.05),0 14px 36px rgba(17,17,19,.12)}
+}
+@media (max-width:760px){html:root[data-gamme="studio"] .rail{background:var(--surface);border-radius:0 26px 26px 0}}
+html:root[data-gamme="studio"] .mark{padding:2px 10px 16px;margin-bottom:0}
+html:root[data-gamme="studio"] .mark .g{width:32px;height:32px;border-radius:10px;background:var(--ink);color:var(--surface);box-shadow:none}
+html:root[data-gamme="studio"] .mark b{font-size:17px;font-weight:800;letter-spacing:-.01em}
+html:root[data-gamme="studio"] .grp{margin:10px 0 0}
+html:root[data-gamme="studio"] .grp>span{font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--muted);padding:6px 12px;margin:0}
+html:root[data-gamme="studio"] .nav{gap:12px;padding:9px 12px;border-radius:12px;font-size:14.5px;font-weight:500;color:var(--ink-soft)}
+html:root[data-gamme="studio"] .nav:hover{background:var(--well);color:var(--ink)}
+html:root[data-gamme="studio"] .nav.on{background:var(--paper);box-shadow:none;color:var(--ink);font-weight:600}
+html:root[data-theme="dark"][data-gamme="studio"] .nav.on{background:var(--well)}
+html:root[data-gamme="studio"] .nav.on svg{color:inherit}
+html:root[data-gamme="studio"] .nav .cnt{font-family:var(--sans);font-size:12px;font-weight:600;color:var(--muted)}
+html:root[data-gamme="studio"] .railcard{background:var(--well);box-shadow:none;border-radius:14px}
+@media (max-width:1100px) and (min-width:761px){html:root[data-gamme="studio"] .rail{padding:18px 8px}}
+/* barre du haut, actions et pastilles rondes */
+html:root[data-gamme="studio"] .top{padding-top:18px}
+html:root[data-gamme="studio"] .ghost{width:38px;height:38px;border-radius:50%;background:var(--surface);color:var(--ink-soft)}
+html:root[data-gamme="studio"] .ghost:hover{background:var(--hair-soft);box-shadow:none;color:var(--ink)}
+html:root[data-gamme="studio"] .who{width:38px;height:38px;font-weight:800;font-size:13px;background:var(--ink);color:var(--surface)}
+html:root[data-gamme="studio"] .btn{padding:9px 16px;font-size:14px;font-weight:600;background:var(--surface);color:var(--ink);box-shadow:none;min-height:38px}
+html:root[data-gamme="studio"] .btn:hover{background:var(--hair-soft);box-shadow:none;transform:none}
+html:root[data-gamme="studio"] .btn.solid{background:var(--ink);color:var(--surface)}
+html:root[data-gamme="studio"] .btn.solid:hover{opacity:.88;background:var(--ink)}
+html:root[data-gamme="studio"] .btn.accent{background:var(--accent);color:#fff}
+html:root[data-theme="dark"][data-gamme="studio"] .btn.accent{color:#0E0E11}
+html:root[data-gamme="studio"] .btn.danger.solid{background:var(--alarm);color:#fff}
+html:root[data-theme="dark"][data-gamme="studio"] .btn.danger.solid{color:#0E0E11}
+html:root[data-gamme="studio"] .btn.sm{padding:6px 12px;font-size:13px;min-height:30px}
+html:root[data-gamme="studio"] .btn.flat{background:none;color:var(--ink-soft)}
+html:root[data-gamme="studio"] .btn.flat:hover{background:var(--hair-soft);color:var(--ink)}
+html:root[data-gamme="studio"] .card .btn,html:root[data-gamme="studio"] .dialogue .btn{background:var(--well)}
+html:root[data-gamme="studio"] .card .btn:hover,html:root[data-gamme="studio"] .dialogue .btn:hover{background:var(--hair-soft)}
+html:root[data-gamme="studio"] .card .btn.solid,html:root[data-gamme="studio"] .dialogue .btn.solid{background:var(--ink)}
+html:root[data-gamme="studio"] .card .btn.accent,html:root[data-gamme="studio"] .dialogue .btn.accent{background:var(--accent)}
+html:root[data-gamme="studio"] .card .btn.danger.solid,html:root[data-gamme="studio"] .dialogue .btn.danger.solid{background:var(--alarm)}
+html:root[data-gamme="studio"] .card .btn.flat,html:root[data-gamme="studio"] .dialogue .btn.flat{background:none}
+html:root[data-gamme="studio"] .views{background:var(--surface);border-radius:999px;padding:4px;box-shadow:none;gap:2px}
+html:root[data-gamme="studio"] .view{padding:7px 14px;border-radius:999px;font-size:13px;font-weight:600}
+html:root[data-gamme="studio"] .view.on{background:var(--ink);color:var(--surface);font-weight:600}
+/* cartes, chiffres, listes */
+html:root[data-gamme="studio"] .card,html:root[data-gamme="studio"] .fig{border-radius:22px;box-shadow:none}
+html:root[data-gamme="studio"] .fig:hover{box-shadow:none;transform:none}
+html:root[data-gamme="studio"] .fig>span{font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink-soft)}
+html:root[data-gamme="studio"] .fig strong{font-size:34px;font-weight:800;letter-spacing:-.03em}
+html:root[data-gamme="studio"] .card>header{padding:18px 20px 12px}
+html:root[data-gamme="studio"] .card>header h2{font-size:16px;font-weight:700}
+html:root[data-gamme="studio"] .card>header .note{font-family:var(--sans);font-size:13px;color:var(--muted)}
+html:root[data-gamme="studio"] .card .pad{padding:0 20px 18px}
+html:root[data-gamme="studio"] th{font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--muted);padding:0 18px 10px}
+html:root[data-gamme="studio"] td{font-size:14px;padding:12px 18px;border-bottom-color:var(--hair-soft)}
+html:root[data-gamme="studio"] tbody tr:hover td{background:var(--paper)}
+html:root[data-theme="dark"][data-gamme="studio"] tbody tr:hover td{background:var(--well)}
+html:root[data-gamme="studio"] .who-cell b{font-weight:600}
+html:root[data-gamme="studio"] .who-cell small{font-family:var(--sans);font-size:13px;color:var(--ink-soft)}
+html:root[data-gamme="studio"] .itile{width:40px;height:40px;border-radius:50%;background:var(--paper)}
+html:root[data-gamme="studio"] .chip{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--well);color:var(--ink-soft)}
+html:root[data-gamme="studio"] .chip.a{background:var(--ok-wash);color:var(--ok)}
+html:root[data-gamme="studio"] .tag{font-size:13px}
+html:root[data-gamme="studio"] .flowrow:hover,html:root[data-gamme="studio"] .notice:hover{background:var(--paper)}
+/* champs, interrupteurs */
+html:root[data-gamme="studio"] .field{background:var(--well);border:0;border-radius:14px;padding:11px 14px;font-size:15px;min-height:44px}
+html:root[data-gamme="studio"] .field:focus{outline:2px solid var(--accent);outline-offset:0}
+html:root[data-gamme="studio"] .barre .field{border-radius:999px}
+html:root[data-gamme="studio"] .lbl{font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink-soft)}
+html:root[data-gamme="studio"] .toggle{width:44px;height:26px;border-radius:13px;background:var(--hair)}
+html:root[data-gamme="studio"] .toggle i{width:20px;height:20px;top:3px;left:3px}
+html:root[data-gamme="studio"] .toggle.on,html:root[data-gamme="studio"] .toggle[aria-checked="true"]{background:var(--ink)}
+/* fenêtres et messages */
+html:root[data-gamme="studio"] .dialogue{border-radius:26px;box-shadow:var(--lift-hi);padding:24px 24px 20px}
+html:root[data-gamme="studio"] .dialogue h2,html:root[data-gamme="studio"] .dialogue h3{font-size:22px;font-weight:800;letter-spacing:-.02em}
+html:root[data-gamme="studio"] .voile{background:rgba(17,17,19,.38);backdrop-filter:none}
+html:root[data-gamme="studio"] .toast{border-radius:999px;background:var(--ink);color:var(--surface);font-weight:600;box-shadow:var(--lift-hi)}
+html:root[data-gamme="studio"] .note.info,html:root[data-gamme="studio"] .note.ok{border-radius:16px}
+html:root[data-gamme="studio"] .note.warn,html:root[data-gamme="studio"] .note.bad{border-radius:16px}
+html:root[data-gamme="studio"] .bar{height:6px;background:var(--hair-soft)}
+html:root[data-gamme="studio"] .bar i{background:var(--accent)}
+html:root[data-gamme="studio"] .toggle.on i,html:root[data-gamme="studio"] .toggle[aria-checked="true"] i{left:21px}
+html:root[data-gamme="studio"] .toggle.on i,html:root[data-gamme="studio"] .toggle[aria-checked="true"] i{background:var(--surface)}
+
+/* ---------- Une seule apparence pour toutes les gammes ----------
+ * La maquette est la base commune : Console, Exploitation et Lavande gardent
+ * leur accent (Console : l'encre) mais plus leur forme propre. */
+html:root[data-gamme="studio"] body{background-image:none;background-color:var(--paper)}
+html:root[data-gamme="studio"] .nav.on::before{display:none}
+html:root[data-gamme="studio"] .nav .cnt{background:none;border:0;border-radius:0;padding:0;color:var(--muted)}
+html:root[data-gamme="studio"] .card,html:root[data-gamme="studio"] .fig,html:root[data-gamme="studio"] .dialogue,html:root[data-gamme="studio"] .views{backdrop-filter:none;-webkit-backdrop-filter:none;border:0;background-color:var(--surface)}
+html:root[data-gamme="studio"] .rail{border:0;color:var(--ink)}
+html:root[data-gamme="studio"] .mark b{color:var(--ink);font-weight:800}
+html:root[data-gamme="studio"] .mark .g{background:var(--ink);color:var(--surface);border-radius:10px}
+html:root[data-gamme="studio"] .grp>span{color:var(--muted)}
+html:root[data-gamme="studio"] .nav{color:var(--ink-soft);font-size:14.5px}
+html:root[data-gamme="studio"] .nav:hover,html:root[data-gamme="studio"] .nav.on{color:var(--ink)}
+html:root[data-gamme="studio"] .nav.on{background:var(--paper);font-weight:600}
+html:root[data-theme="dark"][data-gamme="studio"] .nav.on{background:var(--well)}
+html:root[data-gamme="studio"] .railcard{background:var(--well);border:0;color:var(--ink)}
+html:root[data-gamme="studio"] .railcard .row,html:root[data-gamme="studio"] .railcard b{color:inherit}
+html:root[data-gamme="studio"] .top{border-bottom:0}
+html:root[data-gamme="studio"] .figs{gap:12px;padding:0;margin-bottom:12px;border:0}
+html:root[data-gamme="studio"] .fig{border:0;padding:18px 20px;border-radius:22px;background:var(--surface)}
+html:root[data-gamme="studio"] .fig .tile{display:grid}
+html:root[data-gamme="studio"] .fig>span{text-transform:none;letter-spacing:0;font-family:var(--sans)}
+html:root[data-gamme="studio"] .fig strong{font-family:var(--sans);font-size:34px;font-weight:800;letter-spacing:-.03em}
+html:root[data-gamme="studio"] .fig strong em{font-size:15px;font-weight:600;color:var(--ink-soft)}
+html:root[data-gamme="studio"] .fig .delta{font-family:var(--sans);font-size:13px}
+html:root[data-gamme="studio"] th{text-transform:none;letter-spacing:0;background:none;border-bottom:1px solid var(--hair-soft);font-size:13px;font-weight:600;padding:0 18px 10px;color:var(--muted)}
+html:root[data-gamme="studio"] td{border-top:0;border-bottom:1px solid var(--hair-soft);padding:12px 18px;font-size:14px}
+html:root[data-gamme="studio"] tbody tr:hover td{background:var(--paper)}
+html:root[data-theme="dark"][data-gamme="studio"] tbody tr:hover td{background:var(--well)}
+html:root[data-gamme="studio"] .views{background:var(--surface);border-radius:999px;padding:4px;gap:2px}
+html:root[data-gamme="studio"] .view{padding:7px 14px;border-radius:999px;font-size:13px;font-weight:600;border:0;color:var(--ink-soft);background:none;border-bottom:0;margin:0}
+html:root[data-gamme="studio"] .view.on{background:var(--ink);color:var(--surface);border:0}
+html:root[data-gamme="studio"] .btn{border:0;border-radius:999px;box-shadow:none;background:var(--surface);color:var(--ink);font-family:var(--sans);font-weight:600;font-size:14px;padding:9px 16px;min-height:38px}
+html:root[data-gamme="studio"] .btn.solid{background:var(--ink);color:var(--surface)}
+html:root[data-gamme="studio"] .btn.accent{background:var(--accent);color:#fff;border:0}
+html:root[data-gamme="studio"] .btn.danger.solid{background:var(--alarm);color:#fff;border:0}
+html:root[data-gamme="studio"] .btn.flat{background:none;border:0;color:var(--ink-soft)}
+html:root[data-gamme="studio"] .btn.sm{padding:6px 12px;font-size:13px;min-height:30px}
+html:root[data-gamme="studio"] .field{background:var(--well);border:0;border-radius:14px;min-height:44px;padding:11px 14px;font-size:15px;box-shadow:none}
+html:root[data-gamme="studio"] .dialogue{background:var(--surface);border:0;border-radius:26px;box-shadow:var(--lift-hi)}
+html:root[data-gamme="studio"] .toast{border:0;background:var(--ink);color:var(--surface);border-radius:999px;box-shadow:var(--lift-hi)}
+html:root[data-gamme="studio"] .chip{border:0;border-radius:999px;font-size:12px;font-weight:600;padding:3px 10px;background:var(--well);color:var(--ink-soft)}
+html:root[data-gamme="studio"] .itile,html:root[data-gamme="studio"] .tile{border-radius:50%}
+html:root[data-gamme="studio"] .fig .tile{width:38px;height:38px}
+html:root[data-gamme="studio"] .card{box-shadow:none}
+html:root[data-gamme="studio"] .title,html:root[data-gamme="studio"] .lede{font-family:var(--sans)}
+html:root[data-gamme="studio"] .mono,html:root[data-gamme="studio"] code{font-family:ui-monospace,"SF Mono",Menlo,monospace}
+
+/* ---------- Accueil : bandeau plein ----------
+ * Le trafic réseau devient le bandeau de l'accueil : grand chiffre au centre,
+ * choix de la source et de la période en pilules, courbe blanche. */
+html:root[data-gamme="studio"] .hero{background:var(--band);color:var(--band-ink);border-radius:28px;margin-bottom:12px;padding:6px 8px 12px;overflow:hidden}
+html:root[data-gamme="studio"] .hero>header{display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px 20px 0;text-align:center}
+html:root[data-gamme="studio"] .hero>header h2{font-size:15px;font-weight:600;opacity:.85;color:inherit}
+html:root[data-gamme="studio"] .hero .en-tete-choix{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:0}
+html:root[data-gamme="studio"] .hero .views{background:rgba(255,255,255,.16)}
+html:root[data-gamme="studio"] .hero .view{color:#fff;background:none}
+html:root[data-gamme="studio"] .hero .view.on{background:#fff;color:#111113}
+html:root[data-gamme="studio"] .hero .pad{padding:0 20px 8px}
+html:root[data-gamme="studio"] .hero .releve{flex-direction:column;align-items:center;gap:4px;margin:6px 0 0;color:rgba(255,255,255,.9);font-size:15px;text-align:center}
+html:root[data-gamme="studio"] .hero .releve strong{order:0;color:#fff;font-size:clamp(56px,9vw,104px);line-height:1;font-weight:800;letter-spacing:-.055em}
+html:root[data-gamme="studio"] .hero .releve span{order:1;font-family:var(--sans);font-size:15px}
+html:root[data-gamme="studio"] .hero .releve .pousse{order:2;margin:0;font-family:var(--sans);font-size:14px;opacity:.9}
+html:root[data-gamme="studio"] .hero .graphe{--g1:#fff;--g2:rgba(255,255,255,.5);margin-top:14px}
+html:root[data-gamme="studio"] .hero .graphe text{fill:rgba(255,255,255,.85)}
+html:root[data-gamme="studio"] .hero .g-grille{stroke:rgba(255,255,255,.22)}
+html:root[data-gamme="studio"] .hero .g-legende{justify-content:center;color:rgba(255,255,255,.9)}
+html:root[data-gamme="studio"] .hero .g-legende b{color:#fff}
+html:root[data-gamme="studio"] .hero .g-repere circle{stroke:var(--band)}
+html:root[data-gamme="studio"] .hero .vide,html:root[data-gamme="studio"] .hero .help{color:rgba(255,255,255,.85)}
+html:root[data-gamme="studio"] .hero .g-aire{fill-opacity:.18}
+/* Libellés en minuscules, comme la maquette (pas de capitales espacées) */
+html:root[data-gamme="studio"] :is(.lab,.fl>label,.vp-titre,.csel-titre,.caps dt,.pcat,.sec-titre b,.rub-titre,.separe,.groupe-reglages h4,.jl-jour,.wfinfo div){text-transform:none;letter-spacing:0}
+html:root[data-gamme="studio"] .rub-titre,html:root[data-gamme="studio"] .sec-titre b,html:root[data-gamme="studio"] .groupe-reglages h4{font-size:13px;font-weight:700;color:var(--muted)}
+html:root[data-gamme="studio"] .hero .views{max-width:100%;overflow-x:auto;scrollbar-width:none}
+html:root[data-gamme="studio"] .hero .views::-webkit-scrollbar{display:none}
+html:root[data-gamme="studio"] .hero .view{white-space:nowrap}
+html:root[data-gamme="studio"] :is(.row,.exrow,.inst,.srow) small,html:root[data-gamme="studio"] .who-cell small{font-family:var(--sans)}
+html:root[data-gamme="studio"] :is(.svc-t .chain,.svc-t .une-ligne,.svc-t .tronque){font-family:var(--sans);font-size:13px;color:var(--ink-soft)}
+html:root[data-gamme="studio"] .svc-t strong{font-weight:600}
+
+html:root[data-theme="dark"][data-gamme="studio"] .rail{box-shadow:0 0 0 1px rgba(255,255,255,.07),0 14px 36px rgba(0,0,0,.55)}
+@media (prefers-color-scheme:dark){html:root[data-gamme="studio"]:not([data-theme="light"]) .rail{box-shadow:0 0 0 1px rgba(255,255,255,.07),0 14px 36px rgba(0,0,0,.55)}}
+html:root[data-gamme="studio"] .card,html:root[data-gamme="studio"] .fig{box-shadow:0 0 0 1px rgba(17,17,19,.03)}
+html:root[data-theme="dark"][data-gamme="studio"] .card,html:root[data-theme="dark"][data-gamme="studio"] .fig{box-shadow:none}
+/* Accueil, Studio : le trafic en bandeau sous le titre, puis les indicateurs, puis le reste */
+html:root[data-gamme="studio"] .page:has(>.split>.hero){display:flex;flex-direction:column;gap:var(--ecart)}
+html:root[data-gamme="studio"] .page:has(>.split>.hero)>*{margin:0}
+html:root[data-gamme="studio"] .page:has(>.split>.hero)>.headrow{order:0;margin-bottom:10px}
+html:root[data-gamme="studio"] .page:has(>.split>.hero)>.rapport-tete{order:0}
+html:root[data-gamme="studio"] .page:has(>.split>.hero)>.split{display:contents}
+html:root[data-gamme="studio"] .page:has(>.split>.hero)>.card:not(.hero){order:1}
+html:root[data-gamme="studio"] .page:has(>.split>.hero) .hero{order:2;margin:0}
+html:root[data-gamme="studio"] .page:has(>.split>.hero)>.figs{order:3}
+html:root[data-gamme="studio"] .page:has(>.split>.hero)>.split>.carte-pleine{order:4}
+html:root[data-gamme="studio"] .page:has(>.split>.hero)>.colonnes{order:5}
+
+/* Porte : la carte, les halos et la ligne du bas ne s'affichent qu'avec son décor (givre.js se charge après la page).
+   Sans cela on voit une seconde la porte ordinaire, puis elle change de dessin.
+   Si le décor n'arrive pas, la porte ordinaire paraît quand même après 2,5 s. */
+.porte:not(.givre)>*{opacity:0;animation:porte-secours .01s 2.5s forwards}
+@keyframes porte-secours{to{opacity:1}}
+
+/* ---------- Studio : accueil et cadre au plus près de la maquette ---------- */
+.st-crumb,.st-actions,.st-duo,.st-marque,.st-fil{display:none}
+html:root[data-gamme="studio"] .st-fil{display:block;font-weight:700;font-size:14px;margin-left:4px;white-space:nowrap}
+html:root[data-gamme="studio"] .mark>:not(.st-marque){display:none}
+html:root[data-gamme="studio"] .st-marque{display:flex;align-items:center;gap:10px}
+html:root[data-gamme="studio"] .st-marque .g{width:34px;height:34px;border-radius:10px;background:var(--ink);color:var(--surface);display:grid;place-content:center;flex:none}
+html:root[data-gamme="studio"] .st-marque b{display:block;font-weight:800;font-size:17px;letter-spacing:-.01em;line-height:1.15}
+html:root[data-gamme="studio"] .st-marque small{display:block;font-size:12px;color:var(--muted);line-height:1.2}
+/* accueil : plus de titre ni d'indicateurs, le bandeau porte la barre du haut */
+html:root[data-gamme="studio"] .page:has(>.split>.hero)>.headrow,
+html:root[data-gamme="studio"] .page:has(>.split>.hero)>.figs,
+html:root[data-gamme="studio"] .page:has(>.split>.hero)>.rapport-tete{display:none}
+html:root[data-gamme="studio"] .main:has(.hero){position:relative}
+html:root[data-gamme="studio"] .main:has(.hero)>.top{position:absolute;top:12px;left:0;right:0;z-index:6;margin:0;padding:14px 32px 0 44px;background:none}
+html:root[data-gamme="studio"] .main:has(.hero)>.top .st-fil{color:#fff}
+html:root[data-gamme="studio"] .main:has(.hero)>.top .ghost{background:rgba(255,255,255,.16);color:#fff}
+html:root[data-gamme="studio"] .main:has(.hero)>.top .ghost:hover{background:rgba(255,255,255,.28)}
+html:root[data-gamme="studio"] .main:has(.hero)>.top .who{background:#fff;color:#111113}
+html:root[data-gamme="studio"] .main:has(.hero) .stage .page{padding-top:12px}
+html:root[data-gamme="studio"] .hero{display:flex;flex-direction:column;align-items:center;padding:74px 28px 20px;margin:0}
+html:root[data-gamme="studio"] .hero>header,html:root[data-gamme="studio"] .hero .en-tete-choix,html:root[data-gamme="studio"] .hero .pad{display:contents}
+html:root[data-gamme="studio"] .hero .en-tete-choix>.views:first-child{order:1}
+html:root[data-gamme="studio"] .hero .en-tete-choix>.views:last-child{order:5;align-self:flex-end;margin:6px 0 -6px}
+html:root[data-gamme="studio"] .hero .en-tete-choix>.views:only-child{order:5;align-self:flex-end}
+html:root[data-gamme="studio"] .hero>header h2{order:2;margin-top:14px;font-size:16px;font-weight:500;opacity:.85}
+html:root[data-gamme="studio"] .hero .releve{order:3;margin-top:2px}
+html:root[data-gamme="studio"] .hero .st-actions{order:4}
+html:root[data-gamme="studio"] .hero .graphe,html:root[data-gamme="studio"] .hero .vide,html:root[data-gamme="studio"] .hero .help{order:6;width:100%}
+html:root[data-gamme="studio"] .hero .st-actions{display:flex;justify-content:center;gap:26px;flex-wrap:wrap;margin-top:20px}
+html:root[data-gamme="studio"] .st-act{display:flex;flex-direction:column;align-items:center;gap:8px;color:#fff;font-size:13px;font-weight:600}
+html:root[data-gamme="studio"] .st-act .c{position:relative;width:52px;height:52px;border-radius:50%;background:#fff;color:#111113;display:grid;place-content:center;transition:transform .12s}
+html:root[data-gamme="studio"] .st-act:hover .c{transform:scale(1.06)}
+html:root[data-gamme="studio"] .st-act .c svg{width:22px;height:22px}
+html:root[data-gamme="studio"] .st-act .badge{position:absolute;top:-3px;right:2px;min-width:20px;height:20px;border-radius:10px;background:var(--alarm);color:#fff;font-size:11px;font-weight:800;display:grid;place-content:center;border:2px solid var(--band);padding:0 4px}
+/* services et machine */
+html:root[data-gamme="studio"] .st-duo{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:24px;align-items:start}
+@container stage (max-width:900px){html:root[data-gamme="studio"] .st-duo{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:1000px){html:root[data-gamme="studio"] .st-duo{grid-template-columns:minmax(0,1fr)}}
+html:root[data-gamme="studio"] .st-titre{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:2px 4px 10px}
+html:root[data-gamme="studio"] .st-titre h2{font-size:22px;font-weight:800;letter-spacing:-.02em}
+html:root[data-gamme="studio"] .st-titre .lnk{font-size:14px;font-weight:600;color:var(--accent)}
+html:root[data-gamme="studio"] .st-titre .note{color:var(--muted);font-size:14px}
+html:root[data-gamme="studio"] .st-carte{background:var(--surface);border-radius:22px;padding:8px}
+html:root[data-gamme="studio"] .st-ligne{display:grid;grid-template-columns:44px minmax(0,1fr) auto 18px;gap:14px;align-items:center;width:100%;padding:10px 12px;border-radius:14px;text-align:left}
+html:root[data-gamme="studio"] .st-ligne:hover{background:var(--well)}
+html:root[data-gamme="studio"] .st-ligne .t{min-width:0}
+html:root[data-gamme="studio"] .st-ligne b{display:block;font-weight:600}
+html:root[data-gamme="studio"] .st-ligne small{display:block;color:var(--ink-soft);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html:root[data-gamme="studio"] .st-ligne .r{text-align:right;white-space:nowrap}
+html:root[data-gamme="studio"] .st-ligne .ch svg{width:16px;height:16px;transform:rotate(-90deg);color:var(--ink)}
+html:root[data-gamme="studio"] .st-av{position:relative;width:44px;height:44px;border-radius:50%;display:grid;place-content:center;font-weight:800;font-size:15px;color:#111113;background:hsl(var(--t) 80% 82%)}
+html:root[data-gamme="studio"] .st-av::after{content:"";position:absolute;right:-1px;bottom:-1px;width:12px;height:12px;border-radius:50%;border:2.5px solid var(--surface);background:var(--ok)}
+html:root[data-gamme="studio"] .st-av[data-s="ko"]::after{background:var(--alarm)}
+html:root[data-gamme="studio"] .st-mesure{padding:12px}
+html:root[data-gamme="studio"] .st-mesure+.st-mesure{border-top:1px solid var(--hair-soft)}
+html:root[data-gamme="studio"] .st-mesure .h{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+html:root[data-gamme="studio"] .st-mesure .h b{font-weight:600}
+html:root[data-gamme="studio"] .st-mesure .h span{font-size:14px;color:var(--ink-soft)}
+html:root[data-gamme="studio"] .st-mesure strong{color:var(--ink);font-weight:700}
+html:root[data-gamme="studio"] .st-seg{display:flex;gap:3px;margin-top:10px}
+html:root[data-gamme="studio"] .st-seg i{flex:1;height:18px;border-radius:5px;background:var(--hair-soft)}
+html:root[data-gamme="studio"] .st-seg i.on{background:var(--ink)}
+html:root[data-gamme="studio"] .st-seg i.on.warn{background:var(--warn)}
+html:root[data-gamme="studio"] .st-seg i.on.crit{background:var(--alarm)}
+html:root[data-gamme="studio"] .page:has(>.split>.hero)>.st-duo{order:3}
+@media (max-width:760px){
+  html:root[data-gamme="studio"] .main:has(.hero)>.top{padding:14px 18px 0 18px}
+  html:root[data-gamme="studio"] .hero .st-actions{gap:12px}
+  html:root[data-gamme="studio"] .st-act{font-size:12px}
+  html:root[data-gamme="studio"] .hero{padding:72px 16px 16px}
+}
+/* Connexion : les mains blanches sur le bleu de la maquette, carte blanche aux formes rondes ; de nuit, presque noir (givre.js donne le fond) */
+html:root:root[data-gamme="studio"] .porte.givre{--paper:#1B2AFF;--surface:#FFFFFF;--ink:#111113;--ink-soft:#5D5E66;--muted:#6F7079;--faint:#8D8E98;--accent:#1B2AFF;--well:#F4F4F5;--hair:#E1E1E6;--hair-soft:#ECECEF;
+  --g-survol:#EEF0FF;--g-focus:#FFFFFF;--g-lien:rgba(17,17,19,.22);--g-alt:#F4F4F5;--g-alt-survol:#ECECEF;--g-erreur:#E5243B;--g-place:#8D8E98;--g-btn:#111113;--g-btn-texte:#FFFFFF;--g-rempli:#EEF0FF;
+  --g-rayon:28px;--g-champ:14px;--g-carte:#FFFFFF;--g-carte-bord:transparent;--g-carte-ombre:0 40px 80px -30px rgba(6,12,90,.55);--g-eclat-coeur:#FFFFFF;background:#1B2AFF;font-family:var(--sans)}
+html:root:root[data-gamme="studio"] .porte.givre.nuit{--paper:#0E0E11;--surface:#18181C;--ink:#F2F2F4;--ink-soft:#A6A7B0;--muted:#8D8E98;--faint:#6F7079;--accent:#9FA8FF;--well:#1F1F24;--hair:#303037;--hair-soft:#26262C;
+  --g-survol:#26262C;--g-focus:#1F1F24;--g-lien:rgba(242,242,244,.3);--g-alt:#1F1F24;--g-alt-survol:#26262C;--g-btn:#F2F2F4;--g-btn-texte:#111113;--g-rempli:#1F1F24;
+  --g-carte:#18181C;--g-carte-ombre:0 40px 80px -30px rgba(0,0,0,.8);background:#0E0E11}
+html:root:root[data-gamme="studio"] .porte.givre :is(.credit,.halos){display:none}
+html:root:root[data-gamme="studio"] .porte.givre .wiz{width:min(420px,100%);padding:28px;border:0}
+html:root:root[data-gamme="studio"] .porte.givre .wiz.large{width:min(560px,100%)}
+html:root:root[data-gamme="studio"] .porte.givre :is(.btn-g,.next,.alt-g){border-radius:999px}
+html:root:root[data-gamme="studio"] .porte.givre .wfoot .btn,html:root:root[data-gamme="studio"] .porte.givre .btn{border-radius:999px;box-shadow:none}
+/* Alignements : le haut du bandeau sur celui de la barre latérale, les marges de la maquette (24 à gauche, 12 à droite) */
+html:root[data-gamme="studio"] .main:has(.hero) .stage .page{padding-top:2px}
+html:root[data-gamme="studio"] .stage{padding-right:12px}
+html:root[data-gamme="studio"] .top{padding-right:12px}
+html:root[data-gamme="studio"] .main:has(.hero)>.top{padding-right:32px}
+/* Menu en haut ou en bas : seule la marque reste, le nom et la version prendraient la place des entrées */
+html:root[data-gamme="studio"]:is([data-disposition="haut"],[data-disposition="bas"]) .st-marque>span:last-child{display:none}
+html:root[data-gamme="studio"]:is([data-disposition="haut"],[data-disposition="bas"]) nav.rail .mark{padding:0 6px 0 2px;margin:0}
+html:root[data-gamme="studio"]:is([data-disposition="haut"],[data-disposition="bas"]) nav.rail .railcard .row:not(:first-child){display:none}
+html:root[data-gamme="studio"]:is([data-disposition="haut"],[data-disposition="bas"]) nav.rail .nav{padding:9px 10px;gap:8px}
+html:root[data-gamme="studio"][data-disposition="haut"] nav.rail{margin:12px 12px 0 12px;height:auto;width:auto}
+html:root[data-gamme="studio"][data-disposition="bas"] nav.rail{margin:0 12px 12px 12px;height:auto;width:auto}
+html:root[data-gamme="studio"][data-disposition="droite"] nav.rail{margin:12px 12px 12px 0}
