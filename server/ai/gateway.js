@@ -222,7 +222,7 @@ export class AiGateway {
         this.db.run('INSERT INTO ai_usage(ts,connection_id,role,tokens_in,tokens_out) VALUES(?,?,?,?,?)', Date.now(), c.id, req.role || null, r.tokensIn || 0, r.tokensOut || 0);
         let parsed = null;
         if (req.json) parsed = extractJson(r.text);
-        return { text: r.text, json: parsed, model: r.model, connection: c.name };
+        return { text: r.text, json: parsed, model: r.model, connection: c.name, toolCalls: r.toolCalls };
       } catch (e) {
         lastErr = e;
         log.warn('IA', c.name, e.message);
@@ -272,23 +272,24 @@ export class AiGateway {
          partage le modèle, à 8 k — le faisaient recharger à tour de rôle :
          10 à 20 s perdues à chaque question sur un 14b. Au-delà du palier
          fixe seulement, on monte, faute de mieux. */
-      let estime = Math.ceil(JSON.stringify(messages).length / 3) + maxTokens;
       // Le plus grand contexte qu'on demande : 32 k, ou plus si HUB_OLLAMA_CTX le dit.
       const plafond = Math.max(CTX_OLLAMA, 32768);
       /* Trop long malgré tout : on retire les échanges les plus anciens (jamais
          les consignes ni la dernière demande) plutôt que de se faire refuser. */
       // Estimation prudente ici (2,5 caractères par jeton : JSON et français) : mieux vaut couper un échange de trop.
-      const prudent = () => Math.ceil(JSON.stringify(messages).length / 2.5) + maxTokens;
-      while (prudent() > plafond && messages.length > 2) {
+      const tailleOutils = req.tools ? JSON.stringify(req.tools).length : 0;
+      let taille = JSON.stringify(messages).length + tailleOutils;
+      while (Math.ceil(taille / 2.5) + maxTokens > plafond && messages.length > 2) {
         const i = messages[0]?.role === 'system' ? 1 : 0;
         if (i >= messages.length - 1) break;
+        taille -= JSON.stringify(messages[i]).length + 1;
         messages.splice(i, 1);
       }
-      estime = Math.min(Math.ceil(JSON.stringify(messages).length / 3) + maxTokens, prudent());
+      const estime = Math.ceil(taille / 3) + maxTokens;
       const num_ctx = estime <= CTX_OLLAMA ? CTX_OLLAMA : plafond;
       // Monter au-delà du palier recharge le modèle pour tout le monde : on le signale.
       if (num_ctx !== CTX_OLLAMA) log.warn('IA', `prompt de ~${estime} jetons : contexte ${num_ctx} (le modèle va se recharger)`);
-      const corps = { model, messages, format: req.json ? 'json' : undefined, think: false, keep_alive: '30m',
+      const corps = { model, messages, tools: req.tools, format: req.json ? 'json' : undefined, think: false, keep_alive: '30m',
         /* Une pénalité de répétition légère : un petit modèle qui recopie une
            liste de souvenirs peut boucler sur la même ligne jusqu'à la limite. */
         options: { temperature: temp, num_predict: maxTokens, num_ctx, repeat_penalty: 1.1, repeat_last_n: 256 } };
@@ -298,7 +299,8 @@ export class AiGateway {
         return { text: texte, model, tokensIn: meta.in, tokensOut: meta.out };
       }
       const r = await postJson(`${c.url}/api/chat`, { ...corps, stream: false }, {}, signal);
-      return { text: r.message?.content || '', model, tokensIn: r.prompt_eval_count, tokensOut: r.eval_count };
+      const toolCalls = req.tools && Array.isArray(r.message?.tool_calls) ? r.message.tool_calls : undefined;
+      return { text: r.message?.content || '', model, tokensIn: r.prompt_eval_count, tokensOut: r.eval_count, toolCalls };
     }
     if (c.kind === 'anthropic') {
       const corps = { model, system: req.system || undefined, messages: req.messages, max_tokens: maxTokens, temperature: temp };

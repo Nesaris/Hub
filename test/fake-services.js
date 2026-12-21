@@ -148,6 +148,12 @@ export function startFake() {
     if (p === '/api/embed') return send(200, { embeddings: [[0.1, 0.2, 0.3]] });
     if (p === '/api/chat') {
       state.chats.push(body);
+      if (body.tools?.[0]?.function?.name === 'status_test') {
+        const last = body.messages.at(-1);
+        if (last.role === 'tool' && last.tool_name === 'status_test' && body.messages.at(-2)?.tool_calls?.length)
+          return send(200, { message: { role: 'assistant', content: last.content } });
+        return send(200, { message: { role: 'assistant', content: '', tool_calls: [{ function: { name: 'status_test', arguments: {} } }] } });
+      }
       const sys = body.messages.find(x => x.role === 'system')?.content || '';
       let content;
       if (sys.includes('assistant de configuration')) {

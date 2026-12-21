@@ -810,6 +810,18 @@ test('IA du Hub pour les services : toutes les IA derrière une API Ollama et Op
     r = await fetch(`${ia}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'claude-code/sonnet', messages: [{ role: 'system', content: 'Sois bref.' }, { role: 'user', content: 'Bonjour' }] }) });
     assert.equal(r.status, 200);
     assert.equal((await r.json()).choices[0].message.content, 'ok (sonnet)');
+    const messagesOutil = [{ role: 'user', content: 'Status?' }];
+    const askTool = async () => {
+      const body = JSON.stringify({ model: 'qwen3:8b', stream: false, messages: messagesOutil,
+        tools: [{ type: 'function', function: { name: 'status_test' } }] });
+      const response = await fetch(`${ia}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+      assert.equal(response.status, 200);
+      return (await response.json()).message;
+    };
+    const demandeOutil = await askTool();
+    assert.equal(demandeOutil.tool_calls[0].function.name, 'status_test');
+    messagesOutil.push(demandeOutil, { role: 'tool', tool_name: 'status_test', content: 'online' });
+    assert.equal((await askTool()).content, 'online');
     // Un client Ollama, en flux : un nom nu va à l'Ollama qui l'a.
     r = await fetch(`${ia}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: 'qwen3:8b', messages: [{ role: 'user', content: 'Que se passe-t-il ?' }] }) });
     assert.equal(r.status, 200);

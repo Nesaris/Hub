@@ -254,10 +254,24 @@ export class IaServices {
     return { systeme, reste };
   }
 
-  async appel(inst, b, { json = false, maxTokens, temperature, onToken, signal }) {
+  async appel(inst, b, { json = false, maxTokens, temperature, onToken, signal, outils = false }) {
     const { connexion, modele } = await this.resoudre(b.model, inst);
     const { systeme, reste } = this.messages(b);
-    const r = await this.ai.chat({ connection: connexion.id, model: modele, role: `service:${inst.name}`, system: systeme, messages: reste, json, maxTokens, temperature, onToken, signal });
+    const natif = outils && connexion.kind === 'ollama';
+    const tools = natif && Array.isArray(b.tools) && b.tools.length ? b.tools : undefined;
+    if (natif && Array.isArray(b.messages)) {
+      let i = 0;
+      for (const m of b.messages) {
+        if (m.role === 'system') continue;
+        const cible = reste[i++];
+        if (m.role === 'assistant' && Array.isArray(m.tool_calls)) cible.tool_calls = m.tool_calls;
+        if (m.role === 'tool') {
+          cible.role = 'tool';
+          if (typeof m.tool_name === 'string') cible.tool_name = m.tool_name;
+        }
+      }
+    }
+    const r = await this.ai.chat({ connection: connexion.id, model: modele, role: `service:${inst.name}`, system: systeme, messages: reste, tools, json, maxTokens, temperature, onToken, signal });
     return { ...r, nom: b.model || `${slug(connexion.name)}/${modele}` };
   }
 
@@ -270,9 +284,9 @@ export class IaServices {
     const fin = (r, t0) => ({ model: r.nom, created_at: new Date().toISOString(), done: true, done_reason: 'stop', total_duration: (Date.now() - t0) * 1e6, prompt_eval_count: r.tokensIn || 0, eval_count: r.tokensOut || 0 });
     const t0 = Date.now();
     if (!flux) {
-      const r = await this.appel(inst, b, base);
+      const r = await this.appel(inst, b, { ...base, outils: !generate });
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ ...fin(r, t0), ...(generate ? { response: r.text } : { message: { role: 'assistant', content: r.text } }) }));
+      return res.end(JSON.stringify({ ...fin(r, t0), ...(generate ? { response: r.text } : { message: { role: 'assistant', content: r.text, tool_calls: r.toolCalls } }) }));
     }
     res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' });
     const morceau = bout => res.write(JSON.stringify({ model: b.model, created_at: new Date().toISOString(), done: false, ...(generate ? { response: bout } : { message: { role: 'assistant', content: bout } }) }) + '\n');
