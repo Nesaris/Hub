@@ -127,7 +127,7 @@ async function envoyer(jeton) {
     V.message = j.texte; maj();
     const p = await POST('/api/agent/ask', { text: j.texte, voix: true });
     if (jeton !== V.jeton || !V.on) return;
-    V.quand.apres?.(p);
+    V.quand.apres?.({ ...p, request: j.texte });
     await parler(p.parole || p.reply || '', jeton);
     if (jeton === V.jeton && V.on) ecouter();
   } catch (e) {

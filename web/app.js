@@ -5,6 +5,7 @@ import { porte, pageSecurite, pageComptes, basculeTheme, appliquerTheme, icone, 
 import { courbe, jauge, calendrier } from '/socle/graphes.js';
 import { installerDisposition, controleDisposition, choisirDisposition, choixPersonnel, schemaDisposition, LIBELLES_DISPOSITION } from '/socle/disposition.js';
 import { I, P } from './icons.js';
+import { destinations, selectRows, indicate } from './pilot.js';
 import { $, $$, html, poser, rendre, element, defileEncore, api, session, GET, POST, PUT, PATCH, DEL, toast, fail, pulse, modal, confirmBox, formulaire, champForm, readForm, bindDynamic, when, sparkSvg, statusTag, originChip, ecouterApercu } from './lib.js';
 import { openEditor } from './editor.js';
 import { basculerVoix, monter as monterVoix, tourVocal, rejouer, arreter as arreterVoix, brancher as brancherVoix } from './voix.js';
@@ -241,7 +242,7 @@ const NAV = [
 ];
 const ADMIN_SEUL = new Set(['users', 'secrets', 'comptes', 'journal', 'ia']);
 const navVisible = k => session.role === 'admin' || !ADMIN_SEUL.has(k);
-let counts = {};
+let counts = {}, guidedRun, serviceNames = [];
 /* Le cadre — rail, barre du haut, panneau de l'assistant — se construit une
    fois. Changer de page ne remplace que la page : l'assistant garde sa
    conversation, son défilement, ce qui est tapé et ce qu'il est en train de
@@ -292,6 +293,7 @@ function majShell() {
 async function refreshCounts() {
   try {
     const [inst, ai] = await Promise.all([GET('/api/instances'), GET('/api/ai')]);
+    serviceNames = inst.map(i => i.name).filter(Boolean);
     const on = inst.filter(i => i.status === 'online').length;
     if ($('#rcSvc')) $('#rcSvc').textContent = `${on}/${inst.length}`;
     if ($('#rcAi')) { $('#rcAi').textContent = ai.connections[0]?.name || 'aucune'; $('#rcAi').title = ai.connections[0]?.name || ''; }
@@ -304,7 +306,11 @@ async function refreshCounts() {
 }
 
 let navToken = 0;
-async function navigate(page, arg) {
+async function navigate(page, arg, guide = null) {
+  if (!guide) guidedRun?.abort();
+  S.guide?.dispose?.();
+  $('.hub-guide')?.remove();
+  S.guide = guide;
   for (const [ev, fn] of scoped) listeners.get(ev)?.delete(fn);
   scoped = [];
   unes.clear();
@@ -559,7 +565,7 @@ async function viewExt(el, t) {
   const posés = new Set(inst.flatMap(i => [i.extId, i.remplacePar?.id].filter(Boolean)));
   // Une extension qu'une autre remplace (DIALEKT → MuxAI) ne se propose plus : on installe la nouvelle.
   for (const it of cat.items) for (const r of it.manifest.replaces || []) posés.add(r.id);
-  const dispo = cat.items.filter(it => !posés.has(it.id));
+  const dispo = cat.items.filter(it => !posés.has(it.id) && (!S.guide?.catalog || !S.guide.refs.length || S.guide.refs.includes(it.id.toLowerCase())));
   if (S.extTab === 'catalog') {
     const carte = it => {
       const m = it.manifest;
@@ -589,7 +595,7 @@ async function viewExt(el, t) {
           <div class="svc-etat">${statusTag(i.status)}</div>
         </div>
       </div>`;
-    const visibles = inst.filter(i => rubriqueVue(i.ext.categorie));
+    const visibles = selectRows(inst.filter(i => rubriqueVue(i.ext.categorie)), S.guide);
     corps = inst.length ? html`${barreRubriques(inst.map(i => i.ext.categorie))}${visibles.length ? parRubrique(visibles, i => i.ext.categorie, l => html`<div class="card">${l.map(ligne)}</div>`) : html`<div class="card list-empty">Rien dans cette rubrique.</div>`}` : html`<div class="card"><div class="list-empty">Aucun service pour l’instant.</div></div>`;
   } else {
     // Les registres : des comptes GitHub qu'on colle par leur lien. Ce qui
@@ -647,8 +653,8 @@ async function viewExt(el, t) {
     html`${inst.some(i => i.miseAJour) ? html`<button class="btn solid" id="toutMaj" title="Les services passent l’un après l’autre">${I('refresh', 15)}Tout mettre à jour<span class="n">${inst.filter(i => i.miseAJour).length}</span></button>` : ''}<button class="btn" id="refreshTop">${I('refresh', 15)}<span class="cache-s">Actualiser le catalogue</span></button>`), onglets, corps);
   const toutMaj = $('#toutMaj', el);
   if (toutMaj) toutMaj.onclick = () => toutMettreAJour(inst.filter(i => i.miseAJour), () => viewExt(el, t));
-  $$('[data-tab]', el).forEach(b => { b.onclick = () => { S.extTab = b.dataset.tab; viewExt(el, t); }; });
-  $$('[data-rub]', el).forEach(b => { b.onclick = () => { S.extCat = b.dataset.rub; viewExt(el, t); }; });
+  $$('[data-tab]', el).forEach(b => { b.onclick = () => { S.extTab = b.dataset.tab; S.guide ? navigate('ext') : viewExt(el, t); }; });
+  $$('[data-rub]', el).forEach(b => { b.onclick = () => { S.extCat = b.dataset.rub; S.guide ? navigate('ext') : viewExt(el, t); }; });
   $$('[data-add]', el).forEach(b => { b.onclick = () => { const it = cat.items.find(x => x.id === b.dataset.add); addServiceDialog(it.manifest, b.dataset.mode, it); }; });
   $$('[data-inst]', el).forEach(r => {
     r.onclick = () => instanceDialog(r.dataset.inst);
@@ -658,7 +664,7 @@ async function viewExt(el, t) {
   $$('[data-lien-externe]', el).forEach(a => a.addEventListener('click', e => e.stopPropagation()));
   $$('[data-maj]', el).forEach(b => { b.onclick = e => { e.stopPropagation(); mettreAJour(b.dataset.maj, b); }; });
   // Une version plus récente au catalogue : l'onglet « Mes services » le dit d'emblée.
-  if (S.extTab === 'catalog' && inst.some(i => i.miseAJour) && !S.majVu) { S.majVu = true; S.extTab = 'installed'; return viewExt(el, t); }
+  if (!S.guide && S.extTab === 'catalog' && inst.some(i => i.miseAJour) && !S.majVu) { S.majVu = true; S.extTab = 'installed'; return viewExt(el, t); }
   // Un refresh qui ne charge rien n'est pas une information neutre : c'est
   // une panne. Le dire avec la raison, plutôt qu'un « 0 extension » qu'on
   // prend pour un succès et qui laisse chercher ailleurs pendant une heure.
@@ -977,12 +983,12 @@ async function viewWf(el, t) {
   // masquables d'un bouton — jamais absents.
   const estLien = w => w.graph.nodes.length > 0 && w.graph.nodes.every(n => n.type === 'core.link');
   const nbLiens = list.filter(estLien).length;
-  const shown = list.filter(w => (S.filter === 'all' || w.origin === S.filter) && !(S.liensCaches && estLien(w)));
+  const shown = S.guide ? selectRows(list, S.guide) : list.filter(w => (S.filter === 'all' || w.origin === S.filter) && !(S.liensCaches && estLien(w)));
   const count = o => list.filter(w => o === 'all' || w.origin === o).length;
   const nameOf = id => inst.find(i => i.id === id)?.name || '?';
   let plies = [];
   try { plies = JSON.parse(sessionStorage.getItem('hub_wf_plies') || '[]'); } catch { /* stockage indisponible : tout est déplié */ }
-  const plie = new Set(plies);
+  const plie = new Set(S.guide ? [] : plies);
   const ligne = w => {
     const trig = w.graph.nodes.find(n => n.type.startsWith('trigger.'));
     const passive = w.graph.nodes.every(n => n.type === 'core.link');
@@ -1007,7 +1013,7 @@ async function viewWf(el, t) {
     });
     return n;
   };
-  dossiers.forEach(noeud);
+  if (!S.guide) dossiers.forEach(noeud);
   shown.forEach(w => noeud(w.dossier).wfs.push(w));
   const total = n => n.wfs.length + [...n.enfants.values()].reduce((s, e) => s + total(e), 0);
   const dessinerDossier = (n, niveau) => {
@@ -1078,8 +1084,8 @@ async function viewWf(el, t) {
     c.ondrop = e => { e.preventDefault(); c.classList.remove('survol'); const id = e.dataTransfer.getData('text/x-hub-wf'); if (id) ranger(id, c.dataset.cible); };
   });
   bindCommon(el);
-  $$('[data-f]', el).forEach(b => { b.onclick = () => { S.filter = b.dataset.f; viewWf(el, t); }; });
-  $('#liensMasque', el).onclick = () => { S.liensCaches = !S.liensCaches; try { localStorage.setItem('hub-liens-caches', S.liensCaches ? '1' : '0'); } catch { /* rien */ } viewWf(el, t); };
+  $$('[data-f]', el).forEach(b => { b.onclick = () => { S.filter = b.dataset.f; S.guide ? navigate('wf') : viewWf(el, t); }; });
+  $('#liensMasque', el).onclick = () => { S.liensCaches = !S.liensCaches; try { localStorage.setItem('hub-liens-caches', S.liensCaches ? '1' : '0'); } catch { /* rien */ } S.guide ? navigate('wf') : viewWf(el, t); };
   $$('[data-open]', el).forEach(r => { r.onclick = e => { if (!e.target.closest('button')) navigate('editor', r.dataset.open); }; r.onkeydown = e => { if (e.key === 'Enter' && e.target === r) navigate('editor', r.dataset.open); }; });
   $$('[data-tog]', el).forEach(b => { b.onclick = async e => {
     e.stopPropagation();
@@ -2328,7 +2334,10 @@ async function aiDialog(cur, apres = null) {
 function toggleAi() { S.aiOpen = !S.aiOpen; if (!S.aiOpen) arreterVoix(); majShell(); }
 // Une réponse vocale arrivée : le fil se redessine (les widgets apparaissent).
 brancherVoix({
-  apresReponse: () => renderAi(),
+  apresReponse: p => {
+    renderAi();
+    if (direct() && S.aiOpen && getComputedStyle($('#aiPanel')).position !== 'fixed') guideAnswer(p).catch(fail);
+  },
   /* Pas de service vocal : le panneau propose d'installer celui du catalogue. */
   installer: async x => {
     try {
@@ -2496,6 +2505,74 @@ function rendu(texte) {
    échange, complétées par l'état réel (workflow cassé, service en erreur…). */
 let SUGG = [];
 const STATUTS_PLAN = { done: 'plan exécuté', failed: 'plan en échec', rejected: 'plan refusé', running: 'en cours…' };
+function direct() {
+  try { return localStorage.getItem('hub.direct') !== 'off'; } catch { return true; }
+}
+function routesAssistant(p) {
+  return destinations(p, serviceNames).filter(d => navVisible(d.page) && document.querySelector(`[data-go="${d.page}"]:not([hidden])`));
+}
+async function guideAnswer(p, index = 0) {
+  const routes = routesAssistant(p), d = routes[index];
+  if (!d || document.hidden || S.page === 'editor' || window.onbeforeunload || document.querySelector('dialog[open], [aria-modal="true"]')) return;
+  guidedRun?.abort();
+  const run = guidedRun = new AbortController();
+  const { signal } = run;
+  const stop = () => run.abort();
+  for (const event of ['pointerdown', 'keydown', 'wheel', 'touchstart', 'hashchange'])
+    window.addEventListener(event, stop, { capture: true, signal });
+  try {
+    const nav = document.querySelector(`[data-go="${d.page}"]`);
+    if (!nav || nav.hidden) return;
+    if (S.aiOpen && getComputedStyle($('#aiPanel')).position === 'fixed') toggleAi();
+    if (d.page === 'wf') S.filter = 'all';
+    await indicate(nav, signal);
+    if (signal.aborted || document.hidden) return;
+    window.removeEventListener('hashchange', stop, true);
+    if (d.page === 'ext') { S.extTab = d.catalog ? 'catalog' : 'installed'; S.extCat = 'tout'; }
+    await navigate(d.page, undefined, d);
+    if (S.guide !== d) return;
+    const page = $('#page');
+    const rows = $$('[data-inst], [data-open], .card.ext', page);
+    const bar = element(html`<div class="row hub-guide"><b>Assistant · ${nav.title}</b>
+      ${['ext','wf'].includes(d.page) ? html`<span data-total>${rows.length} résultat(s)</span>` : ''}
+      ${d.page === 'ext' && rows.length === 1 && rows[0].dataset.inst ? html`<button class="btn sm" data-detail>Fiche du service</button>` : ''}
+      ${routes.length > 1 ? html`<button class="btn sm" data-next>Vue suivante</button>` : ''}
+      <button class="btn sm" data-back>${p.status === 'proposed' ? 'Examiner le plan' : 'Réponse'}</button>
+      <button class="btn sm" data-clear>Quitter le guidage</button></div>`);
+    page.before(bar);
+    const detail = $('[data-detail]', bar);
+    if (detail) detail.onclick = () => instanceDialog(rows[0].dataset.inst).catch(fail);
+    $('[data-clear]', bar).onclick = () => navigate(d.page);
+    const next = $('[data-next]', bar);
+    if (next) next.onclick = () => guideAnswer(p, (index + 1) % routes.length).catch(fail);
+    $('[data-back]', bar).onclick = async () => {
+      if (!S.aiOpen) toggleAi();
+      await renderAi();
+      const b = $$('[data-guide]', $('#aiPanel') || document).find(b => b.dataset.guide === p.id);
+      b?.closest('.m')?.scrollIntoView({ block: 'nearest' });
+    };
+    if ($('[data-total]', bar)) {
+      const update = () => {
+        const current = $$('[data-inst], [data-open], .card.ext', page);
+        $('[data-total]', bar).textContent = current.length + ' résultat(s)';
+        if (detail) detail.hidden = current.length !== 1 || current[0].dataset.inst !== rows[0].dataset.inst;
+        for (const row of current) {
+          row.classList.add('hub-match');
+          row.classList.toggle('hub-problem', !!row.querySelector('.svc-etat .held'));
+        }
+      };
+      update();
+      const observer = new MutationObserver(update);
+      observer.observe(page, { childList: true });
+      d.dispose = () => observer.disconnect();
+    }
+    if (signal.aborted) return;
+    const setting = /smtp|courriel/.test(d.q) ? '#melHote' : /exposition/.test(d.q) ? '#expoMode' : /variable/.test(d.q) ? '#vKey' : '';
+    const target = rows[0] || (setting && $(setting, page)) || $('h1', page);
+    await indicate(target, signal);
+  } finally { stop(); }
+}
+
 async function renderAi() {
   const panel = $('#aiPanel'); if (!panel) return;
   let hist = [];
@@ -2548,6 +2625,22 @@ async function renderAi() {
     <form id="aiForm"><input id="aiIn" placeholder=${cfg ? 'Demande quelque chose…' : 'Ajoute une IA dans Réglages pour écrire'} autocomplete="off" disabled=${!cfg || !!S.agentBusy} aria-label="Demande à l’assistant">${S.agentBusy
       ? html`<button class="btn sm" type="button" id="aiStop" aria-label="Arrêter">${I('x', 14)}Arrêter</button>`
       : html`<button class="btn solid sm" aria-label="Envoyer" disabled=${!cfg}>${I('arrow', 14)}</button>`}</form>`);
+  const live = element(html`<button type="button" class="btn sm" aria-pressed=${String(direct())}>${direct() ? 'En direct' : 'Arrière-plan'}</button>`);
+  live.onclick = () => {
+    const on = !direct();
+    try { localStorage.setItem('hub.direct', on ? 'on' : 'off'); } catch { return; }
+    live.setAttribute('aria-pressed', String(on));
+    live.textContent = on ? 'En direct' : 'Arrière-plan';
+    if (!on) guidedRun?.abort();
+  };
+  $('#aiForm', panel).prepend(live);
+  for (const b of $$('[data-corr]', panel)) {
+    const p = hist.find(x => x.id === b.dataset.corr);
+    if (!p || !routesAssistant(p).length) continue;
+    const replay = element(html`<button class="lienfin" data-guide=${p.id}>Afficher</button>`);
+    replay.onclick = () => guideAnswer(p).catch(fail);
+    b.before(replay);
+  }
   const ms = $('#msgs', panel); if (ms) ms.scrollTop = ms.scrollHeight;
   /* Un brouillon (tapé, ou pré-rempli par une autre IA ou un bouton) survit aux
      rafraîchissements du panneau : il ne part que quand on l'envoie. */
@@ -2574,9 +2667,20 @@ async function renderAi() {
     S.dernierEnvoi = { texte: text.trim(), t: t0 };
     S.aiPreRempli = '';
     S.agentBusy = true; S.agentAttente = false; S.agentLive = ''; S.agentEtapes = -1; S.agentPhase = ''; S.agentErr = ''; S.agentAsk = text; renderAi();
-    try { await POST('/api/agent/ask', { text }); S.agentAsk = ''; }
+    const start = navToken;
+    const follow = direct();
+    const waiting = new AbortController();
+    const cancelFollow = () => waiting.abort();
+    for (const event of ['pointerdown', 'keydown', 'wheel', 'touchstart'])
+      window.addEventListener(event, cancelFollow, { signal: waiting.signal, capture: true });
+    let response;
+    try { response = await POST('/api/agent/ask', { text }); S.agentAsk = ''; }
     catch (e) { S.agentErr = e.message; }   // la question reste affichée au-dessus
     S.agentBusy = false; S.agentLive = ''; S.agentEtapes = -1; S.agentPhase = ''; renderAi();
+    const interrupted = waiting.signal.aborted;
+    waiting.abort();
+    if (response && follow && !interrupted && direct() && panel.isConnected && start === navToken && !S.aiPreRempli)
+      guideAnswer({ ...response, request: text }).catch(fail);
   };
   $('#aiForm', panel).onsubmit = e => { e.preventDefault(); ask($('#aiIn', panel).value); };
   // Arrêter coupe l'appel côté serveur ; le `ask()` en vol part en erreur

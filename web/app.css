@@ -1321,3 +1321,8 @@ html:root[data-gamme="studio"]:is([data-disposition="haut"],[data-disposition="b
 html:root[data-gamme="studio"][data-disposition="haut"] nav.rail{margin:12px 12px 0 12px;height:auto;width:auto}
 html:root[data-gamme="studio"][data-disposition="bas"] nav.rail{margin:0 12px 12px 12px;height:auto;width:auto}
 html:root[data-gamme="studio"][data-disposition="droite"] nav.rail{margin:12px 12px 12px 0}
+.hub-guide{flex-wrap:wrap;gap:8px;padding:12px;background:var(--surface);border:1px solid var(--accent);border-radius:12px;margin-bottom:12px}
+.hub-pointer{position:fixed;pointer-events:none;z-index:91;background:var(--ink);color:var(--surface);font-weight:700;font-size:12px;padding:5px 9px;border-radius:0 12px 12px}
+.hub-match{box-shadow:inset 3px 0 var(--accent)}
+.hub-match.hub-problem{box-shadow:inset 3px 0 var(--alarm,#bf3737)}
+#aiForm #aiIn{min-width:0}
