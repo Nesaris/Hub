@@ -679,6 +679,43 @@ test('noms de nœuds : un nom vide devient « Nœud » et reste unique', async (
   assert.deepEqual(g.nodes.map(n => n.name), ['Nœud', 'Nœud 2', 'Nœud 3']);
 });
 
+test('plan de travail : un graphe réécrit garde les places de l’utilisateur', async () => {
+  const { garderPlaces } = await import('../server/workflows/store.js');
+  const n = (id, x, y, name = id) => ({ id, name, x, y }), places = g => Object.fromEntries(g.nodes.map(b => [b.id, [b.x, b.y]]));
+  const avant = { nodes: [n('t', 400, 120), n('a', 700, 300), n('b', 1000, 300)], edges: [{ from: 't', to: 'a' }, { from: 'a', to: 'b' }] };
+
+  // Coordonnées inventées par le modèle : écartées pour les blocs connus.
+  let g = { nodes: [n('t', 0, 200), n('a', 280, 200), n('b', 560, 200), n('c', 840, 200)], edges: [...avant.edges, { from: 'b', to: 'c' }] };
+  garderPlaces(g, avant, { force: true });
+  assert.deepEqual(places(g), { t: [400, 120], a: [700, 300], b: [1000, 300], c: [1280, 300] });
+
+  // Inséré entre deux blocs : la suite se pousse, le reste ne bouge pas.
+  g = { nodes: [n('t'), n('a'), n('milieu'), n('b')], edges: [{ from: 't', to: 'a' }, { from: 'a', to: 'milieu' }, { from: 'milieu', to: 'b' }] };
+  garderPlaces(g, avant);
+  assert.deepEqual(places(g), { t: [400, 120], a: [700, 300], milieu: [980, 300], b: [1260, 300] });
+
+  // Un second déclencheur se met devant ; jamais hors du plan de travail.
+  g = { nodes: [n('t'), n('a'), n('b'), n('autre')], edges: [...avant.edges, { from: 'autre', to: 'a' }] };
+  garderPlaces(g, avant);
+  assert.deepEqual(places(g).a, [700, 300]);
+  assert.deepEqual(places(g).autre, [420, 300]);
+  g = { nodes: [n('x'), n('t')], edges: [{ from: 'x', to: 't' }] };
+  garderPlaces(g, { nodes: [n('t', 100, 100)] });
+  assert.deepEqual(places(g), { x: [0, 100], t: [280, 100] });
+
+  // Identifiants changés par le modèle : le nom suffit. Une branche passe dessous.
+  g = { nodes: [n('n1', undefined, undefined, 't'), n('n2', undefined, undefined, 'a'), n('n3', undefined, undefined, 'b'), n('n4')], edges: [{ from: 'n1', to: 'n2' }, { from: 'n2', to: 'n3' }, { from: 'n2', to: 'n4' }] };
+  garderPlaces(g, avant);
+  assert.deepEqual(places(g), { n1: [400, 120], n2: [700, 300], n3: [1000, 300], n4: [980, 450] });
+
+  // Rien à reprendre, ou un graphe déjà bien placé dans l'éditeur : intact.
+  for (const [ancien, force] of [[{ nodes: [n('z', 1, 1)] }, true], [null, true], [avant, false]]) {
+    g = { nodes: [n('t', 10, 10), n('a', 300, 10)], edges: [] };
+    garderPlaces(g, ancien, { force });
+    assert.deepEqual(places(g), { t: [10, 10], a: [300, 10] });
+  }
+});
+
 test('nom de workflow : le Hub suffixe au lieu de créer un homonyme', async () => {
   const { WorkflowStore } = await import('../server/workflows/store.js');
   const pris = ['Triage des alertes critiques', 'Triage des alertes critiques 2'];

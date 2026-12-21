@@ -5,7 +5,7 @@ import { config } from '../config.js';
 // estimés) : la place d'un contexte de 32 k, moins les consignes, la
 // conversation, la mémoire, la question et la réponse (4 096).
 const BUDGET_DONNEES = Math.max(4000, Math.min(Math.floor(Math.max(config.ollamaCtx, 32768) * 0.45), 60000));
-import { nomsUniques } from '../workflows/store.js';
+import { disposer, garderPlaces, nomsUniques } from '../workflows/store.js';
 import { HttpError, id, log } from '../util/common.js';
 import { tempsLisible } from '../manifest/template.js';
 import { CATALOGUE as CLES_CATALOGUE } from '../secrets.js';
@@ -314,6 +314,7 @@ Règles :
 - Mise en page de "reply" (le panneau l'affiche joliment) : une phrase courte d'abord ; dès qu'il y a plusieurs éléments, une liste, UNE puce par ligne, chaque ligne commençant par « - » (avec de vrais retours à la ligne \n) ; un petit titre se termine par « : » sur sa propre ligne ; **gras** pour les noms importants. Jamais de long paragraphe, jamais de puces à la suite sur une même ligne.
 - "widgets" : des tuiles et graphiques que le panneau affiche sous ta réponse. Tu choisis le type, le Hub met lui-même les vrais chiffres : n'écris JAMAIS de chiffres inventés, et ne les recopie pas en liste dans "reply" — une phrase de commentaire suffit. Types : ${Object.entries(WIDGETS).map(([k, v]) => `"${k}" (${v})`).join(' ; ')}. Seulement quand la question porte sur des chiffres, un état, une activité ou un usage — jamais pour une salutation, une conversation, une action ou une explication. Au plus 2, jamais celui de ta réponse précédente. Le texte reste l'essentiel : le widget l'illustre.
 - « Qu'as-tu retenu ? » : commence directement par ce que tu sais (jamais « je ne connais pas tes détails » quand "mémoire" ou "profil" contient quelque chose), puis résume en 6 points au plus, chacun différent et vrai, sans sections vides ni répétition. Ce qui est dans "corrections_passées" est ce que TU dois éviter, pas une préférence de l'utilisateur.
+- "plan_propose" : ton plan précédent, que l'utilisateur n'a PAS encore validé : rien n'en existe. S'il demande de le changer ou de le corriger, renvoie-le EN ENTIER avec la modification : mêmes étapes, mêmes "id" et mêmes réglages de nœuds pour ce qui ne change pas, create_workflow reste create_workflow. Une demande sans rapport : ignore-le.
 - "choix_de_compte_en_attente" : l'utilisateur doit choisir un compte et te pose une question dessus. Réponds avec ces données seulement (le conseil du Hub, ses raisons, les workflows qui s'en servent), sans étape ; les boutons de choix restent affichés sous ta réponse.
 - Plusieurs canaux prêts du même type (deux bots Telegram, par exemple) : si l'utilisateur ne nomme pas le sien, ne choisis PAS — demande lequel dans "reply", sans étape d'envoi. Ne reprends pas d'office celui de la fois d'avant : il en a peut-être ajouté un.
 - Un canal "pret": false ne peut pas servir : dis à l'utilisateur ce qu'il manque ("manque").
@@ -1065,7 +1066,8 @@ ${JSON.stringify(this.donneesConversation(ctx))}
       }
     }
     const detailServices = ctx.instances.filter(i => nommes.has(i.id));
-    const content = `<donnees>\n${JSON.stringify({ mémoire: brief.souvenirs, profil: brief.profil, corrections_passées: brief.corrections, ...(brief.cerveaux?.length ? { autres_cerveaux: brief.cerveaux } : {}), ...(detailServices.length ? { services_nommes_en_detail: detailServices } : {}), ...(luAvant ? { deja_lu_pour_toi: luAvant } : {}), ...enCours, ...attente })}\n</donnees>\n\nDemande : ${text}${luAvant ? '\n\n(Ce que la demande vise est déjà lu, dans "deja_lu_pour_toi" : réponds avec ces données, en clair — pas de plan, pas de « je vais lire ».)' : ''}${aVoixHaute}`;
+    const propose = direct ? null : this.planPropose();
+    const content = `<donnees>\n${JSON.stringify({ ...(propose ? { plan_propose: propose } : {}), mémoire: brief.souvenirs, profil: brief.profil, corrections_passées: brief.corrections, ...(brief.cerveaux?.length ? { autres_cerveaux: brief.cerveaux } : {}), ...(detailServices.length ? { services_nommes_en_detail: detailServices } : {}), ...(luAvant ? { deja_lu_pour_toi: luAvant } : {}), ...enCours, ...attente })}\n</donnees>\n\nDemande : ${text}${luAvant ? '\n\n(Ce que la demande vise est déjà lu, dans "deja_lu_pour_toi" : réponds avec ces données, en clair — pas de plan, pas de « je vais lire ».)' : ''}${aVoixHaute}`;
     // L'assistant répond en JSON — un plan, pas une prose. On ne peut donc pas
     // afficher les jetons bruts : ce serait des accolades. Mais la clé `reply`
     // est écrite en premier, et c'est elle que l'on veut voir se former. On
@@ -1352,6 +1354,11 @@ ${JSON.stringify(this.donneesConversation(ctx))}
     const plan = { duree: Date.now() - debut, reply: dedoublonne(String(final.reply || '')), steps, suggestions: this.suggestions(final.suggestions, ctx),
       relances: choixOuvert ? choixOuvert.map(c => `Sur le compte « ${c.canal} »`).slice(0, 3) : nettoieRelances(final.relances), model: r.model, connection: r.connection,
       ...(choixOuvert ? { choix: choixOuvert } : {}), ...(widgets.length ? { widgets } : {}) };
+    // The same workflow proposed again: the earlier proposal is out of date.
+    const vise = st => (st.tool === 'create_workflow' ? st.args.name : st.tool === 'update_workflow' ? st.args.workflow : null);
+    const precedent = this.history(1).at(-1);
+    if (precedent?.status === 'proposed' && steps.some(st => vise(st) && precedent.steps.some(x => x.tool === st.tool && vise(x) === vise(st))))
+      this.db.run(`UPDATE agent_plans SET status='replaced' WHERE id=? AND status='proposed'`, precedent.id);
     const pid = id('p_');
     const status = steps.length ? 'proposed' : 'answered';
     this.db.run('INSERT INTO agent_plans(id,request,plan,status,created,compte) VALUES(?,?,?,?,?,?)', pid, String(affiche).slice(0, 4000), JSON.stringify(plan), status, Date.now(), this.compteCourant);
@@ -2064,7 +2071,20 @@ ${JSON.stringify(this.donneesConversation(ctx))}
     // pas une décision de l'utilisateur, et il n'a rien à faire dans le plan
     // qu'on lui soumet. Le libellé montre donc le nom définitif.
     if (s.tool === 'create_workflow' || s.tool === 'update_workflow') {
-      if (s.args.graph?.nodes) { nomsUniques(s.args.graph); this.normaliseGraphe(s.args.graph); }
+      // A small model leaves holes in its lists; one of them must not turn the
+      // whole answer into an error. Placed last, once the types are the real
+      // ones: the plan shown before approval has the positions the saved
+      // workflow will have.
+      const g = s.args.graph, objets = l => l.filter(x => x && typeof x === 'object');
+      if (Array.isArray(g?.nodes)) {
+        g.nodes = objets(g.nodes);
+        nomsUniques(g); this.normaliseGraphe(g);
+        if (Array.isArray(g.edges)) {
+          g.edges = objets(g.edges);
+          if (s.tool === 'update_workflow') garderPlaces(g, this.store.list().find(x => x.name === s.args.workflow || x.id === s.args.workflow)?.graph, { force: true });
+          disposer(g);
+        }
+      }
       if (s.tool === 'create_workflow') s.args.name = this.store.nomLibre(s.args.name);
     }
     s.label = TOOLS[step.tool].label(s.args);
@@ -2493,6 +2513,18 @@ ${JSON.stringify(this.donneesConversation(ctx))}
     return this.db.all(`SELECT * FROM agent_plans WHERE (compte IS ? AND created > ?) OR (? AND status = 'proposed' AND compte IS NOT ?)
       ORDER BY created DESC LIMIT ?`, compte, this.debut(compte), admin ? 1 : 0, compte, limit)
       .map(r => ({ id: r.id, request: r.request, ...JSON.parse(r.plan), status: r.status, results: r.result ? JSON.parse(r.result) : null, created: r.created, ...(r.compte !== compte ? { autreCompte: true } : {}) })).reverse();
+  }
+
+  /** What was just proposed and nobody has approved yet: « ajoute un filtre » or
+      « corrige » are about it, and the history only carries its sentence. */
+  planPropose() {
+    const p = this.history(1).at(-1);
+    if (p?.status !== 'proposed' || !p.steps.length) return null;
+    const bloc = ({ id, type, name, instanceId, ref, params }) => ({ id, type, name, instanceId, ref, params });
+    const etapes = p.steps.map(({ tool, args, problems }) => ({ tool,
+      args: Array.isArray(args.graph?.nodes) ? { ...args, graph: { ...args.graph, nodes: args.graph.nodes.map(bloc) } } : args,
+      ...(problems?.length ? { problemes: problems } : {}) }));
+    return JSON.stringify(etapes).length > 12000 ? null : etapes;
   }
 
   /** Un plan que ce compte peut refuser ou reprendre : le sien, ou n'importe lequel pour un administrateur. */

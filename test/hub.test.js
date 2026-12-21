@@ -505,6 +505,44 @@ test('agent IA : un modèle inventé est repéré dans le plan, pas à l’exéc
   assert.deepEqual(ok.steps[0].problems, []);
 });
 
+test('agent IA : une proposition se reprend, puis le workflow garde les places de l’aperçu', async () => {
+  const etape = (nodes, edges) => ({ tool: 'create_workflow', args: { name: 'À reprendre', graph: { nodes, edges } } });
+  const depart = { id: 't', type: 'trigger.manual', name: 'Départ', params: {} };
+  const places = g => g.nodes.map(n => [n.id, n.x, n.y]), statut = id => hub.db.get('SELECT status FROM agent_plans WHERE id=?', id).status;
+  // Un trou laissé par un petit modèle ne fait pas échouer la réponse.
+  fake.state.planResponse = { reply: 'Voilà.', steps: [etape([null, depart, { id: 'm', type: 'out.telegram', name: 'Message', params: { message: 'Bonjour' } }], [null, { from: 't', to: 'm' }])] };
+  const premier = await api('POST', '/api/agent/ask', { text: 'Crée un workflow qui envoie un message' });
+  assert.deepEqual(premier.steps[0].args.graph.nodes.map(n => n.id), ['t', 'm']);
+  assert.match(premier.steps[0].problems[0], /Jeton du bot/);
+
+  // « Corrige » : le modèle revoit sa proposition et ce qui ne va pas, sans les places.
+  fake.state.planResponse = { reply: 'Corrigé.', steps: [etape([depart, { id: 'm', type: 'out.log', name: 'Message', params: { message: 'Bonjour' } }], [{ from: 't', to: 'm' }])] };
+  const second = await api('POST', '/api/agent/ask', { text: 'Corrige ta proposition' });
+  const { plan_propose: [vu] } = JSON.parse(/<donnees>\n(.*)\n<\/donnees>/s.exec(fake.state.chats.at(-1).messages.at(-1).content)[1]);
+  assert.deepEqual([vu.tool, vu.args.name, vu.args.graph.nodes.map(n => n.id)], ['create_workflow', 'À reprendre', ['t', 'm']]);
+  assert.match(vu.problemes[0], /Jeton du bot/);
+  assert.ok(!('x' in vu.args.graph.nodes[0]));
+  assert.equal(statut(premier.id), 'replaced');
+  assert.equal(statut(second.id), 'proposed');
+  await assert.rejects(api('POST', `/api/agent/${premier.id}/execute`, {}), e => e.status === 409, 'la version remplacée ne s’exécute plus');
+
+  const [cree] = (await api('POST', `/api/agent/${second.id}/execute`, {})).results;
+  const lire = async () => (await api('GET', `/api/workflows/${cree.result.workflow}`)).graph;
+  assert.deepEqual(places(await lire()), places(second.steps[0].args.graph), 'mêmes places qu’à l’aperçu');
+
+  // Rangé à la main, puis modifié par l'assistant qui invente des coordonnées.
+  const main = await lire();
+  Object.assign(main.nodes[0], { x: 500, y: 420 }); Object.assign(main.nodes[1], { x: 900, y: 420 });
+  await api('PUT', `/api/workflows/${cree.result.workflow}`, { graph: main });
+  const plus = [{ ...depart, x: 0, y: 200 }, { ...main.nodes[1], x: 280, y: 200 }, { id: 'j', type: 'out.log', name: 'Trace', params: { message: 'fait' }, x: 560, y: 200 }];
+  fake.state.planResponse = { reply: 'Ajouté.', steps: [{ tool: 'update_workflow', args: { workflow: 'À reprendre', graph: { nodes: plus, edges: [{ from: 't', to: 'm' }, { from: 'm', to: 'j' }] } } }] };
+  const ajout = await api('POST', '/api/agent/ask', { text: 'Ajoute une trace à la fin' });
+  assert.ok(!fake.state.chats.at(-1).messages.at(-1).content.includes('"plan_propose"'), 'un plan déjà exécuté n’est plus une proposition');
+  await api('POST', `/api/agent/${ajout.id}/execute`, {});
+  assert.deepEqual(places(await lire()), [['t', 500, 420], ['m', 900, 420], ['j', 1180, 420]]);
+  fake.state.planResponse = null;
+});
+
 test('adresse de la machine : enregistrée, validée, sans redéploiement', async () => {
   const r = await api('PUT', '/api/exposition', { machine: ' 192.0.2.11 ' });
   assert.deepEqual(r.aRedeployer, []);

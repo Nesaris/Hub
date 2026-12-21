@@ -4,6 +4,13 @@ import { HttpError, id } from '../util/common.js';
 
 const MAX_NODES = 200;
 
+// Le pas du plan de travail : un bloc et l'espace qui le suit.
+const COLONNE = 280, RANG = 150;
+const fini = v => v !== null && v !== '' && Number.isFinite(Number(v));
+const empiles = (a, b) => Math.abs(a.x - b.x) < 200 && Math.abs(a.y - b.y) < 70;
+const malDispose = nodes => nodes.some(n => !fini(n.x) || !fini(n.y) || Number(n.x) < 0 || Number(n.y) < 0)
+  || nodes.some((a, i) => nodes.some((b, j) => j > i && empiles(a, b)));
+
 /**
  * Remet en place un graphe mal disposé, en place.
  *
@@ -16,11 +23,7 @@ const MAX_NODES = 200;
  */
 export function disposer(graph, { force = false } = {}) {
   const nodes = Array.isArray(graph?.nodes) ? graph.nodes : [];
-  if (!nodes.length) return false;
-  const fini = v => v !== null && v !== '' && Number.isFinite(Number(v));
-  const mal = force || nodes.some(n => !fini(n.x) || !fini(n.y) || Number(n.x) < 0 || Number(n.y) < 0)
-    || nodes.some((a, i) => nodes.some((b, j) => j > i && Math.abs(a.x - b.x) < 200 && Math.abs(a.y - b.y) < 70));
-  if (!mal) return false;
+  if (!nodes.length || !(force || malDispose(nodes))) return false;
   const ids = new Set(nodes.map(n => n.id));
   const liens = (graph.edges || []).filter(e => ids.has(e.from) && ids.has(e.to));
   const entrants = new Set(liens.map(e => e.to));
@@ -38,8 +41,57 @@ export function disposer(graph, { force = false } = {}) {
   const rangs = new Map();
   for (const n of nodes) { const c = couche.get(n.id) ?? 0; rangs.set(c, [...(rangs.get(c) || []), n]); }
   const haut = Math.max(...[...rangs.values()].map(l => l.length));
-  for (const [c, l] of rangs) l.forEach((n, i) => { n.x = 380 + c * 280; n.y = 160 + (i + (haut - l.length) / 2) * 150; });
+  for (const [c, l] of rangs) l.forEach((n, i) => { n.x = 380 + c * COLONNE; n.y = 160 + (i + (haut - l.length) / 2) * RANG; });
   return true;
+}
+
+/**
+ * Rend à un graphe réécrit les places qu'il avait, en place.
+ *
+ * Un modèle ne voit pas les coordonnées : il n'en renvoie pas, ou en invente,
+ * et la moindre correction redisposait tout le plan de travail de
+ * l'utilisateur. Un bloc connu (même identifiant, sinon même nom) garde sa
+ * place ; un nouveau se met à la suite de celui qui le précède, et pousse vers
+ * la droite ceux entre lesquels il s'insère. Un graphe bien placé n'est
+ * touché qu'avec `force`.
+ */
+export function garderPlaces(graph, avant, { force = false } = {}) {
+  const nodes = Array.isArray(graph?.nodes) ? graph.nodes : [];
+  const libres = new Set((avant?.nodes || []).filter(n => fini(n.x) && fini(n.y)));
+  if (!libres.size || nodes.length > MAX_NODES || !(force || malDispose(nodes))) return;
+  const poses = new Map();
+  for (const cle of ['id', 'name']) for (const n of nodes) {
+    const a = !poses.has(n.id) && n[cle] && [...libres].find(o => o[cle] === n[cle]);
+    if (!a) continue;
+    libres.delete(a); poses.set(n.id, n);
+    n.x = Number(a.x); n.y = Number(a.y);
+  }
+  if (!poses.size) return;
+  const entrants = new Map(nodes.map(n => [n.id, new Set()])), sortants = new Map(nodes.map(n => [n.id, new Set()]));
+  for (const e of Array.isArray(graph.edges) ? graph.edges : []) {
+    if (e.from === e.to || !entrants.has(e.from) || !entrants.has(e.to)) continue;
+    entrants.get(e.to).add(e.from); sortants.get(e.from).add(e.to);
+  }
+  const voisins = (n, sens) => [...sens.get(n.id)].filter(i => poses.has(i)).map(i => poses.get(i)).sort((a, b) => a.x - b.x);
+  const pousser = (depuis, de) => { for (const b of poses.values()) if (b.x >= depuis) b.x += de; };
+  let reste = nodes.filter(n => !poses.has(n.id));
+  while (reste.length) {
+    const n = reste.find(r => voisins(r, entrants).length) || reste.find(r => voisins(r, sortants).length) || reste[0];
+    const avantLui = voisins(n, entrants).at(-1);
+    const apresLui = voisins(n, sortants).find(b => !avantLui || b.x > avantLui.x);
+    if (avantLui) {
+      n.x = avantLui.x + COLONNE; n.y = (apresLui || avantLui).y;
+      if (apresLui && apresLui.x < n.x + COLONNE) pousser(apresLui.x, n.x + COLONNE - apresLui.x);
+    } else if (apresLui) {
+      n.x = apresLui.x - COLONNE; n.y = apresLui.y;
+      if (n.x < 0) { pousser(0, -n.x); n.x = 0; }
+    } else {
+      n.x = Math.min(...[...poses.values()].map(b => b.x)); n.y = Math.max(...[...poses.values()].map(b => b.y)) + RANG;
+    }
+    while ([...poses.values()].some(b => empiles(b, n))) n.y += RANG;
+    poses.set(n.id, n);
+    reste = reste.filter(r => r !== n);
+  }
 }
 
 /**
@@ -276,6 +328,7 @@ export class WorkflowStore {
     if (!cur) throw new HttpError(404, 'Workflow introuvable');
     let g = JSON.parse(cur.graph), version = cur.version;
     if (graph) {
+      garderPlaces(graph, g);
       disposer(graph);
       const problems = this.validate(graph, { forEnable: !!cur.enabled });
       if (cur.enabled && problems.length) throw new HttpError(400, 'Corrige ces points ou désactive le workflow avant d’enregistrer', problems);
