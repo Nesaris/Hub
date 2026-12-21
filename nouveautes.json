@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.38.0",
+    "date": "2026-12-21",
+    "points": [
+      "Watch the assistant build a workflow in the real editor: its own cursor takes each block from the palette, fills in its settings and draws the links. Nothing is saved until you press Valider.",
+      "Ask for a change while a proposal is open and only the difference is built again. A proposal with a mistake can be sent back for correction in one click.",
+      "Blocks stay where you put them when the assistant edits a workflow, and the plan grows with long workflows: Tout afficher now shows all of it, centred, on a phone too."
+    ]
+  },
+  {
     "version": "0.37.0",
     "date": "2026-12-21",
     "points": ["Review service updates from the top bar or Settings. Managed services can open their update in the Hub for confirmation."]

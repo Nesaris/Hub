@@ -1,108 +1,79 @@
-// Preview the exact graph proposed by the agent, without calling the workflow API.
+// What a plan proposes for workflows, and the order in which the assistant
+// shows it being built in the editor. Pure data: nothing here touches the page
+// or the workflow API.
 export function graphs(plan) {
   return (plan.steps || []).filter(s => ['create_workflow', 'update_workflow'].includes(s.tool)
     && Array.isArray(s.args?.graph?.nodes) && s.args.graph.nodes.length && Array.isArray(s.args.graph.edges));
 }
 
-export function drawPlan(host, plan) {
-  const steps = graphs(plan);
-  if (!steps.length) return;
-  const section = document.createElement('section');
-  section.className = 'card';
-  section.style.padding = '14px';
-  const title = document.createElement('strong'), status = document.createElement('p');
-  status.setAttribute('role', 'status');
-  const skip = document.createElement('button');
-  skip.className = 'btn sm';
-  skip.textContent = 'Afficher tout';
-  section.append(title, status, skip);
-  host.prepend(section);
-  let version = 0;
-  function show(step) {
-    const current = ++version;
-    section.querySelector('.graph-preview')?.remove();
-    const { nodes, edges } = step.args.graph;
-    title.textContent = 'Aperçu · ' + (step.args.name || step.args.workflow || 'Workflow');
-    const canvas = document.createElement('div');
-    canvas.className = 'graph-preview';
-    canvas.style.cssText = 'overflow:auto;max-height:48vh;margin:12px 0';
-    section.append(canvas);
-    const make = (name, attrs) => {
-      const el = document.createElementNS('http://www.w3.org/2000/svg', name);
-      for (const [k,v] of Object.entries(attrs)) el.setAttribute(k, v);
-      return el;
-    };
-    const points = new Map(), used = new Set();
-    nodes.forEach((n, i) => {
-      if (!n) return;
-      const x = Number.isFinite(n.x) ? n.x : (i % 4) * 260;
-      let y = Number.isFinite(n.y) ? n.y : Math.floor(i / 4) * 130;
-      while (used.has(x + ':' + y)) y += 130;
-      used.add(x + ':' + y);
-      points.set(n.id, { x, y });
-    });
-    const coords = [...points.values()];
-    if (!coords.length) return;
-    const xs = coords.map(p => p.x), ys = coords.map(p => p.y);
-    const left = Math.min(...xs) - 25, top = Math.min(...ys) - 20;
-    const width = Math.max(...xs) - left + 240, height = Math.max(...ys) - top + 110;
-    const svg = make('svg', { viewBox: [left, top, width, height].join(' '), width, height, role: 'img', 'aria-label': title.textContent });
-    canvas.append(svg);
-    const jobs = [];
-    for (const n of nodes) {
-      if (!n) continue;
-      const {x,y} = points.get(n.id);
-      const label = String(n.name || n.label || n.type || n.id);
-      const group = make('g', { transform: 'translate(' + x + ' ' + y + ')' });
-      group.append(make('rect', { width: 202, height: 82, rx: 12, stroke: 'var(--accent)', fill: 'var(--surface)' }));
-      const lines = [label, String(n.type || ''), Object.keys(n.config || n.params || {}).join(', ')];
-      lines.forEach((line,i) => {
-        const text = make('text', { x: 10, y: 23 + i * 22, fill: 'var(--ink)', 'font-size': i ? 11 : 13 });
-        text.textContent = line.length > 25 ? line.slice(0,24) + '…' : line;
-        group.append(text);
-      });
-      jobs.push([group, label]);
-    }
-    let missing = 0;
-    for (const edge of edges) {
-      const a = points.get(edge?.from), b = points.get(edge?.to);
-      if (!a || !b) { missing++; continue; }
-      const x = a.x + 202, y = a.y + 41, end = b.y + 41;
-      const path = make('path', { d: `M${x} ${y} C${x+48} ${y} ${b.x-48} ${end} ${b.x} ${end} m-7 -5 l7 5 -7 5`, fill:'none', stroke:'var(--accent)', 'stroke-width': 2 });
-      jobs.push([path, [edge.from, edge.port, edge.to].filter(Boolean).join(' → ')]);
-    }
-    let i = 0, timer;
-    const tick = (all = false) => {
-      if (current !== version || !section.isConnected) return;
-      do {
-        const [el, label] = jobs[i++];
-        svg.append(el);
-        status.textContent = i + ' / ' + jobs.length + ' · ' + label;
-        if (!all) {
-          const box = el.getBBox();
-          canvas.scrollLeft = box.x - left - 12;
-          canvas.scrollTop = box.y - top - 12;
-          el.animate([{opacity:0},{opacity:1}], {duration:300});
-        }
-      } while (all && i < jobs.length);
-      if (i < jobs.length) timer = setTimeout(tick, 480);
-      else {
-        skip.hidden = true;
-        status.textContent = nodes.length + ' blocs · ' + (edges.length - missing) + ' liaisons' +
-          (missing ? ' · ' + missing + ' liaison(s) invalide(s)' : '') + (plan.status === 'proposed' ? ' · En attente de validation' : '');
-        canvas.scrollLeft = canvas.scrollTop = 0;
-      }
-    };
-    skip.hidden = false;
-    skip.onclick = () => { clearTimeout(timer); if (i < jobs.length) tick(true); };
-    tick(matchMedia('(prefers-reduced-motion: reduce)').matches);
+const port = e => (typeof e.port === 'string' && e.port ? e.port : 'main');
+const edgeKey = e => [e.from, port(e), e.to].join('\u0000');
+const sameBlock = (a, b) => a.type === b.type && (a.instanceId || '') === (b.instanceId || '') && (a.ref || '') === (b.ref || '');
+const sameSettings = (a, b) => (a.name || '') === (b.name || '') && JSON.stringify(a.params || {}) === JSON.stringify(b.params || {});
+
+// The palette entry a block comes from; null when the palette has none.
+export function paletteKey(n) {
+  if (typeof n?.type !== 'string' || !n.type) return null;
+  if (n.type === 'trigger.service' || n.type === 'service.action')
+    return n.instanceId && n.ref ? `${n.type === 'trigger.service' ? 'trg' : 'act'}:${n.instanceId}:${n.ref}` : null;
+  return `core:${n.type}`;
+}
+
+/* The gestures that turn `base` (the workflow as it is, or nothing) into
+   `graph`, in the order a person would make them: take away what goes, then
+   place each block from the triggers onwards and wire it as soon as both ends
+   are there. Blocks without a usable id and wires to nowhere are left out. */
+export function buildSteps(graph, base = null) {
+  const nodes = [];
+  const byId = new Map();
+  for (const n of Array.isArray(graph?.nodes) ? graph.nodes : []) {
+    if (!n || typeof n.id !== 'string' || !n.id || byId.has(n.id)) continue;
+    byId.set(n.id, n); nodes.push(n);
   }
-  if (steps.length > 1) steps.forEach((step,i) => {
-    const button = document.createElement('button');
-    button.className = 'btn sm';
-    button.textContent = 'Workflow ' + (i + 1);
-    button.onclick = () => show(step);
-    section.append(button);
-  });
-  show(steps[0]);
+  const edges = [];
+  const wanted = new Set();
+  for (const e of Array.isArray(graph?.edges) ? graph.edges : []) {
+    if (!e || !byId.has(e.from) || !byId.has(e.to) || e.from === e.to || wanted.has(edgeKey(e))) continue;
+    wanted.add(edgeKey(e)); edges.push({ from: e.from, port: port(e), to: e.to });
+  }
+
+  const ops = [];
+  const before = new Map((Array.isArray(base?.nodes) ? base.nodes : []).filter(n => n && typeof n.id === 'string').map(n => [n.id, n]));
+  const present = new Set();
+  for (const [id, old] of before) {
+    const next = byId.get(id);
+    if (next && sameBlock(old, next)) present.add(id); else ops.push({ op: 'remove', id });
+  }
+  const drawn = new Set();
+  for (const e of Array.isArray(base?.edges) ? base.edges : []) {
+    if (!e || !present.has(e.from) || !present.has(e.to)) continue;
+    if (wanted.has(edgeKey(e))) drawn.add(edgeKey(e));
+    else ops.push({ op: 'unlink', edge: { from: e.from, port: port(e), to: e.to } });
+  }
+
+  // From the blocks nothing leads to, following the wires; a loop with no
+  // entry keeps the order of the plan.
+  const order = [], seen = new Set();
+  const entered = new Set(edges.map(e => e.to));
+  const walk = start => {
+    const queue = [start];
+    while (queue.length) {
+      const n = queue.shift();
+      if (seen.has(n.id)) continue;
+      seen.add(n.id); order.push(n);
+      for (const e of edges) if (e.from === n.id && !seen.has(e.to)) queue.push(byId.get(e.to));
+    }
+  };
+  for (const n of nodes) if (!entered.has(n.id)) walk(n);
+  for (const n of nodes) walk(n);
+
+  for (const n of order) {
+    if (!present.has(n.id)) { ops.push({ op: 'add', node: n, key: paletteKey(n) }); present.add(n.id); }
+    else if (!sameSettings(before.get(n.id), n)) ops.push({ op: 'update', node: n });
+    for (const e of edges) {
+      if (drawn.has(edgeKey(e)) || !present.has(e.from) || !present.has(e.to)) continue;
+      drawn.add(edgeKey(e)); ops.push({ op: 'link', edge: e });
+    }
+  }
+  return ops;
 }

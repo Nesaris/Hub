@@ -67,30 +67,107 @@ export function selectRows(rows, d) {
 export function point(el) {
   if (!el?.isConnected || document.hidden || el.closest('[hidden],[inert],:disabled,[aria-disabled=true],[aria-hidden=true]')) return null;
   if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
-  const r = el.getBoundingClientRect();
-  const x = Math.round(r.left + Math.min(64, r.width / 2)), y = Math.round(r.top + r.height / 2);
+  let x, y;
+  if (el.getTotalLength) {
+    // A drawn line: the middle of its box is usually beside it.
+    const m = el.getScreenCTM(), p = el.getPointAtLength(el.getTotalLength() / 2);
+    if (!m) return null;
+    x = Math.round(m.a * p.x + m.c * p.y + m.e); y = Math.round(m.b * p.x + m.d * p.y + m.f);
+  } else {
+    const r = el.getBoundingClientRect();
+    x = Math.round(r.left + Math.min(64, r.width / 2)); y = Math.round(r.top + r.height / 2);
+  }
   return el.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
 }
 
-export async function indicate(el, signal) {
-  if (!el || signal.aborted || document.hidden) return;
-  el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
-  const pos = point(el);
-  if (!pos) return;
-  const cursor = document.createElement('span');
-  cursor.className = 'hub-pointer';
-  cursor.textContent = '➤ IA';
-  cursor.setAttribute('aria-hidden', 'true');
-  cursor.style.left = pos.x + 'px';
-  cursor.style.top = pos.y + 'px';
-  document.body.append(cursor);
-  const remove = () => cursor.remove();
-  signal.addEventListener('abort', remove);
-  try {
-    for (let i = 0; i < 13 && !signal.aborted; i++) {
-      await new Promise(resolve => setTimeout(resolve, 50));
-      const now = point(el);
-      if (!now || now.x !== pos.x || now.y !== pos.y) break;
+/* The assistant's own cursor: one element for the whole page, which only ever
+   goes to a point that point() has just proved visible and on top. It never
+   clicks anything itself: the caller changes the page once travel() says the
+   cursor got there. */
+const SVG = 'http://www.w3.org/2000/svg';
+let pointer = null, at = null;
+const watched = new WeakSet();
+export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export function pause(ms, signal) {
+  return new Promise(resolve => {
+    if (signal.aborted) return resolve();
+    const done = () => { clearTimeout(timer); signal.removeEventListener('abort', done); resolve(); };
+    const timer = setTimeout(done, still() ? Math.min(ms, 120) : ms);
+    signal.addEventListener('abort', done);
+  });
+}
+
+function show(signal) {
+  if (!pointer?.isConnected) {
+    pointer = document.createElement('span');
+    pointer.className = 'hub-pointer';
+    pointer.setAttribute('aria-hidden', 'true');
+    const arrow = document.createElementNS(SVG, 'svg'), shape = document.createElementNS(SVG, 'path'), tag = document.createElement('b');
+    arrow.setAttribute('viewBox', '0 0 18 18');
+    shape.setAttribute('d', 'M2.5 1.5 15.6 8l-5.7 1.7-2.2 5.6z');
+    arrow.append(shape);
+    tag.textContent = 'IA';
+    pointer.append(arrow, tag);
+    document.body.append(pointer);
+    // Arrives from the assistant's side of the screen the first time.
+    if (!at) at = { x: innerWidth - 40, y: Math.round(innerHeight * 0.6) };
+    place(at);
+  }
+  if (!watched.has(signal)) {
+    watched.add(signal);
+    signal.addEventListener('abort', hidePointer, { once: true });
+  }
+  return pointer;
+}
+const place = p => { pointer.style.transform = `translate(${p.x}px,${p.y}px)`; };
+export function hidePointer() { pointer?.remove(); pointer = null; at = null; }
+
+/* Move the cursor to an element, wherever it is now: true once it rests on
+   it, false when the element is not on screen (the cursor then stays put).
+   `label` is what it carries there, `scroll: false` when the caller has
+   already brought the element into view, `pace` under 1 to go faster. */
+export async function travel(el, signal, { click = false, label = '', scroll = true, pace = 1 } = {}) {
+  if (!el || signal.aborted || document.hidden) return false;
+  if (scroll) el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  let goal = point(el);
+  if (!goal) return false;
+  const cursor = show(signal);
+  cursor.lastElementChild.textContent = label ? `IA · ${label}` : 'IA';
+  for (let hop = 0; hop < 3; hop++) {
+    const far = Math.hypot(goal.x - at.x, goal.y - at.y);
+    if (far > 1 && !still()) {
+      const move = cursor.animate([{ transform: `translate(${at.x}px,${at.y}px)` }, { transform: `translate(${goal.x}px,${goal.y}px)` }],
+        { duration: Math.max(180, Math.min(620, far * 0.9)) * pace, easing: 'cubic-bezier(.45,0,.2,1)' });
+      const cut = () => move.cancel();
+      signal.addEventListener('abort', cut);
+      // Never wait for an animation the browser has suspended (hidden tab).
+      await Promise.race([move.finished.catch(() => {}), pause(1500, signal)]);
+      signal.removeEventListener('abort', cut);
     }
-  } finally { remove(); signal.removeEventListener('abort', remove); }
+    if (signal.aborted || !pointer) return false;
+    at = goal; place(at);
+    // The page may have moved under it while it travelled.
+    const now = point(el);
+    if (!now) return false;
+    if (now.x === goal.x && now.y === goal.y) break;
+    goal = now;
+  }
+  if (click) {
+    cursor.classList.remove('click');
+    void cursor.offsetWidth;
+    cursor.classList.add('click');
+    await pause(150 * pace, signal);
+  }
+  return !signal.aborted;
+}
+
+export async function indicate(el, signal) {
+  if (!(await travel(el, signal))) return;
+  const pos = point(el);
+  for (let i = 0; i < 11 && pos && !signal.aborted; i++) {
+    await pause(50, signal);
+    const now = point(el);
+    if (!now || now.x !== pos.x || now.y !== pos.y) break;
+  }
 }

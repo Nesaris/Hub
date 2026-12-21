@@ -107,3 +107,5 @@ await hub.startBackground();
 setTimeout(() => hub.mesures.releve(), 3000);
 faux.state.planResponse = { reply: 'Voici l’état :\n- **ollama-gpu-pc** en ligne\n- **synapse** en ligne\n\n| Service | État |\n|---|---|\n| docker-control | en ligne |', steps: [] };
 console.log(`Hub de démonstration sur http://localhost:${port} — jeton d’installation : ${jeton}`);
+// Pour un essai au navigateur qui prépare les réponses de la fausse IA.
+export { hub, faux };

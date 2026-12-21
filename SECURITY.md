@@ -626,3 +626,7 @@ Aucun contrôle ne change de statut ; aucune route, aucune donnée, aucune sorti
 ## 0.37.0 · Service update notices
 
 The Hub sends expiring notices only to opted-in local installations over their existing authenticated channel. A link selects an instance. Updates still require an administrator to act in the Hub.
+
+## 0.38.0 · Workflow proposals built in the editor
+
+The draft shown in the editor is a copy held by the page: it cannot save, test, enable or run anything, and its fields are read-only once it is complete. Approving sends only the plan's identifier to the existing administrator route, which runs the plan as the server stored it, under the same autonomy setting, checks and audit log. A plan replaced by a newer proposal is refused, and a step with reported problems never runs. The assistant's cursor only goes to an element that is visible and on top at that moment, and any gesture of the reader stops it. A pending plan goes back to the model without its block positions, and not at all beyond 12,000 characters. No route, permission or outbound call is added; the content security policy is unchanged.

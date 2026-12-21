@@ -5,8 +5,9 @@ import { porte, pageSecurite, pageComptes, basculeTheme, appliquerTheme, icone, 
 import { courbe, jauge, calendrier } from '/socle/graphes.js';
 import { installerDisposition, controleDisposition, choisirDisposition, choixPersonnel, schemaDisposition, LIBELLES_DISPOSITION } from '/socle/disposition.js';
 import { I, P } from './icons.js';
-import { destinations, selectRows, indicate } from './pilot.js';
-import { drawPlan, graphs } from './workflow-preview.js';
+import { destinations, selectRows, indicate, travel } from './pilot.js';
+import { graphs } from './workflow-preview.js';
+import { openDraft } from './draft.js';
 import { $, $$, html, poser, rendre, element, defileEncore, api, session, GET, POST, PUT, PATCH, DEL, toast, fail, pulse, modal, confirmBox, formulaire, champForm, readForm, bindDynamic, when, sparkSvg, statusTag, originChip, ecouterApercu } from './lib.js';
 import { openEditor } from './editor.js';
 import { basculerVoix, monter as monterVoix, tourVocal, rejouer, arreter as arreterVoix, brancher as brancherVoix } from './voix.js';
@@ -339,11 +340,11 @@ function shell() {
 /* Ce qui dépend de la page courante ou de l'ouverture de l'assistant, sans
    rien reconstruire. */
 function majShell() {
-  const editing = S.page === 'editor';
+  const editing = S.page === 'editor' || S.page === 'draft';
   const cadre = $('#appFrame'); if (!cadre) return;
   cadre.classList.toggle('editing', editing);
   cadre.classList.toggle('aiopen', S.aiOpen);
-  const fil = $('#stFil'); if (fil) fil.textContent = (NAV.flatMap(([, it]) => it).find(([k]) => k === S.page) || [])[1] || '';
+  const fil = $('#stFil'); if (fil) fil.textContent = (NAV.flatMap(([, it]) => it).find(([k]) => k === (editing ? 'wf' : S.page)) || [])[1] || '';
   $$('[data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === 'ai' ? S.aiOpen : S.page === b.dataset.go || (b.dataset.go === 'wf' && editing)));
   let panel = $('#aiPanel');
   if (S.aiOpen && !panel) {
@@ -380,8 +381,10 @@ async function navigate(page, arg, guide = null) {
   unes.clear();
   window.onbeforeunload = null;
   if (!navVisible(page)) page = 'dash';
-  S.page = page; if (page === 'editor') S.wf = arg;
-  location.hash = page === 'editor' ? `wf/${arg}` : page;
+  S.page = page; S.editor = S.draft = null;
+  if (page === 'editor') S.wf = arg;
+  if (page === 'draft') S.plan = arg;
+  location.hash = page === 'editor' ? `wf/${arg}` : page === 'draft' ? 'wf' : page;
   shell();
   const token = ++navToken;
   // Une page neuve à chaque fois (l'éditeur retire la classe, pose ses
@@ -391,7 +394,7 @@ async function navigate(page, arg, guide = null) {
   drawUpdates();
   $('#stage').scrollTop = 0; window.scrollTo(0, 0);
   refreshCounts();
-  const views = { dash: viewDash, ext: viewExt, wf: viewWf, editor: viewEditor, probes: viewProbes, liens: viewLiens, conn: viewConnexions, journal: viewJournal, theme: viewTheme, settings: viewSettings, ia: viewIA, users: viewUsers, secrets: viewSecrets, securite: viewSecurite, comptes: viewComptes };
+  const views = { dash: viewDash, ext: viewExt, wf: viewWf, editor: viewEditor, draft: viewDraft, probes: viewProbes, liens: viewLiens, conn: viewConnexions, journal: viewJournal, theme: viewTheme, settings: viewSettings, ia: viewIA, users: viewUsers, secrets: viewSecrets, securite: viewSecurite, comptes: viewComptes };
   try { await (views[page] || viewDash)(el, token); }
   catch (e) { if (token === navToken) poser(el, html`<div class="errbox">${e.message}</div>`); }
 }
@@ -1227,9 +1230,31 @@ function feuilleActions(titre, actions) {
     onOpen: (m, fermer) => $$('[data-i]', m).forEach(b => { b.onclick = () => { fermer(); actions[Number(b.dataset.i)].agir(); }; }) });
 }
 
-async function viewEditor(el) {
+async function viewEditor(el, t) {
   el.classList.remove('page');
-  await openEditor(el, S.wf, app);
+  const editor = await openEditor(el, S.wf, app);
+  if (alive(t)) S.editor = editor;
+}
+/* A plan that creates or changes workflows, shown in the editor before anyone
+   approves it. */
+async function viewDraft(el, t) {
+  el.classList.remove('page');
+  const plan = S.plan, { autonomy } = await GET('/api/ai').catch(() => ({}));
+  if (!alive(t)) return;
+  const draft = await openDraft(el, app, {
+    plan, live: !!S.guide, from: S.guide?.from, line: planLine,
+    lock: session.role !== 'admin' ? 'Proposition de l’assistant : un administrateur doit la valider.'
+      : autonomy === 'conseil' ? 'L’assistant est réglé sur « conseil » : il propose, il n’enregistre rien.' : '',
+    approve: () => runPlan(plan.id), refuse: () => refusePlan(plan.id),
+    replay: () => guided(signal => draft.play(signal)).catch(fail),
+    correct: async text => {
+      if (!S.aiOpen) toggleAi();
+      S.aiPreRempli = text;
+      await renderAi();
+      $('#aiForm')?.requestSubmit();
+    },
+  });
+  if (alive(t)) S.draft = draft;
 }
 
 // Comptes des services
@@ -2618,74 +2643,125 @@ function rendu(texte) {
 /* Les relances viennent du Hub : celles que l'IA propose après chaque
    échange, complétées par l'état réel (workflow cassé, service en erreur…). */
 let SUGG = [];
-const STATUTS_PLAN = { done: 'plan exécuté', failed: 'plan en échec', rejected: 'plan refusé', running: 'en cours…' };
+const STATUTS_PLAN = { done: 'plan exécuté', failed: 'plan en échec', rejected: 'plan refusé', replaced: 'remplacé par le plan suivant', running: 'en cours…' };
 function direct() {
   try { return localStorage.getItem('hub.direct') !== 'off'; } catch { return true; }
 }
 function routesAssistant(p) {
   return destinations(p, serviceNames).filter(d => navVisible(d.page) && document.querySelector(`[data-go="${d.page}"]:not([hidden])`));
 }
-async function guideAnswer(p, index = 0) {
-  const routes = routesAssistant(p), d = routes[index];
-  if (!d || document.hidden || S.page === 'editor' || window.onbeforeunload || document.querySelector('dialog[open], [aria-modal="true"]')) return;
+/* Something the assistant shows with its cursor: one at a time, and any gesture
+   of the reader ends it. */
+async function guided(show) {
   guidedRun?.abort();
   const run = guidedRun = new AbortController();
-  const { signal } = run;
-  const stop = () => run.abort();
-  for (const event of ['pointerdown', 'keydown', 'wheel', 'touchstart', 'hashchange'])
-    window.addEventListener(event, stop, { capture: true, signal });
-  try {
+  for (const event of ['pointerdown', 'keydown', 'wheel', 'touchstart'])
+    window.addEventListener(event, () => run.abort(event), { capture: true, signal: run.signal });
+  try { await show(run.signal); } finally { run.abort(); }
+}
+async function guideAnswer(p, index = null) {
+  const routes = routesAssistant(p);
+  /* A workflow still to approve, or one just created, is built again in the
+     editor, starting where a person would: the list, then « Nouveau workflow »
+     or the workflow to change. */
+  const made = graphs(p).some(s => s.tool === 'create_workflow');
+  const build = p.status === 'proposed' && graphs(p).length || p.status === 'done' && made ? routes.findIndex(r => r.page === 'wf') : -1;
+  const at = index ?? Math.max(build, 0), d = routes[at];
+  if (!d || document.hidden || (S.page === 'editor' && (!S.editor || S.editor.isDirty())) || document.querySelector('dialog[open], [aria-modal="true"]')) return;
+  // The proposal on screen, revised: only what changes is built again.
+  const target = q => { const s = graphs(q)[0]; return s && [s.tool, s.args.workflow || s.args.name].join(); };
+  if (at === build && S.page === 'draft' && S.draft && S.plan.id !== p.id && target(p) === target(S.plan)) d.from = S.draft.shown();
+  await guided(async signal => {
     const nav = document.querySelector(`[data-go="${d.page}"]`);
     if (!nav || nav.hidden) return;
     if (S.aiOpen && getComputedStyle($('#aiPanel')).position === 'fixed') toggleAi();
+    if (d.from) return openPlan(p, d, signal);
     if (d.page === 'wf') S.filter = 'all';
-    await indicate(nav, signal);
+    await travel(nav, signal, { click: true });
     if (signal.aborted || document.hidden) return;
-    window.removeEventListener('hashchange', stop, true);
     if (d.page === 'ext') { S.extTab = d.catalog ? 'catalog' : 'installed'; S.extCat = 'tout'; }
+    // What it is about to create is not in the list yet: nothing to filter.
+    const fresh = at === build && graphs(p)[0].tool === 'create_workflow';
+    if (fresh) Object.assign(d, { refs: [], q: '' });
     await navigate(d.page, undefined, d);
     if (S.guide !== d) return;
     const page = $('#page');
-    const rows = $$('[data-inst], [data-open], .card.ext', page);
-    const bar = element(html`<div class="row hub-guide"><b>Assistant · ${nav.title}</b>
-      ${['ext','wf'].includes(d.page) ? html`<span data-total>${rows.length} résultat(s)</span>` : ''}
-      ${d.page === 'ext' && rows.length === 1 && rows[0].dataset.inst ? html`<button class="btn sm" data-detail>Fiche du service</button>` : ''}
-      ${routes.length > 1 ? html`<button class="btn sm" data-next>Vue suivante</button>` : ''}
-      <button class="btn sm" data-back>${p.status === 'proposed' ? 'Examiner le plan' : 'Réponse'}</button>
-      <button class="btn sm" data-clear>Quitter le guidage</button></div>`);
-    page.before(bar);
-    if (d.page === 'wf' && graphs(p).length) drawPlan(page, p);
-    const detail = $('[data-detail]', bar);
-    if (detail) detail.onclick = () => instanceDialog(rows[0].dataset.inst).catch(fail);
-    $('[data-clear]', bar).onclick = () => navigate(d.page);
-    const next = $('[data-next]', bar);
-    if (next) next.onclick = () => guideAnswer(p, (index + 1) % routes.length).catch(fail);
-    $('[data-back]', bar).onclick = async () => {
-      if (!S.aiOpen) toggleAi();
-      await renderAi();
-      const b = $$('[data-guide]', $('#aiPanel') || document).find(b => b.dataset.guide === p.id);
-      b?.closest('.m')?.scrollIntoView({ block: 'nearest' });
-    };
-    if ($('[data-total]', bar)) {
-      const update = () => {
-        const current = $$('[data-inst], [data-open], .card.ext', page);
-        $('[data-total]', bar).textContent = current.length + ' résultat(s)';
-        if (detail) detail.hidden = current.length !== 1 || current[0].dataset.inst !== rows[0].dataset.inst;
-        for (const row of current) {
-          row.classList.add('hub-match');
-          row.classList.toggle('hub-problem', !!row.querySelector('.svc-etat .held'));
-        }
-      };
-      update();
-      const observer = new MutationObserver(update);
-      observer.observe(page, { childList: true });
-      d.dispose = () => observer.disconnect();
-    }
+    const rows = fresh ? [] : guideBar(p, d, page, nav.title, routes.length > 1 && (() => guideAnswer(p, (at + 1) % routes.length).catch(fail)));
     if (signal.aborted) return;
+    if (at === build) {
+      await travel(fresh ? $('#newWf', page) : rows[0], signal, { click: true });
+      return signal.aborted ? null : openPlan(p, d, signal);
+    }
     const setting = /smtp|courriel/.test(d.q) ? '#melHote' : /exposition/.test(d.q) ? '#expoMode' : /variable/.test(d.q) ? '#vKey' : '';
-    const target = $('.graph-preview', page) || rows[0] || (setting && $(setting, page)) || $('h1', page);
-    await indicate(target, signal);
-  } finally { stop(); }
+    await indicate(rows[0] || (setting && $(setting, page)) || $('h1', page), signal);
+  });
+}
+async function openPlan(p, d, signal) {
+  // The plan needs room: on an ordinary screen the conversation folds away.
+  if (S.aiOpen && $('#stage').clientWidth < 1100) toggleAi();
+  await navigate('draft', p, d);
+  return S.draft?.play(signal);
+}
+/* Above a page the assistant opened: what it kept there, and the way out. */
+function guideBar(p, d, page, title, onNext) {
+  const rows = $$('[data-inst], [data-open], .card.ext', page);
+  const bar = element(html`<div class="row hub-guide"><b>Assistant · ${title}</b>
+    ${['ext','wf'].includes(d.page) ? html`<span data-total>${rows.length} résultat(s)</span>` : ''}
+    ${d.page === 'ext' && rows.length === 1 && rows[0].dataset.inst ? html`<button class="btn sm" data-detail>Fiche du service</button>` : ''}
+    ${onNext ? html`<button class="btn sm" data-next>Vue suivante</button>` : ''}
+    <button class="btn sm" data-back>${p.status === 'proposed' ? 'Examiner le plan' : 'Réponse'}</button>
+    <button class="btn sm" data-clear>Quitter le guidage</button></div>`);
+  page.before(bar);
+  const detail = $('[data-detail]', bar);
+  if (detail) detail.onclick = () => instanceDialog(rows[0].dataset.inst).catch(fail);
+  $('[data-clear]', bar).onclick = () => navigate(d.page);
+  if (onNext) $('[data-next]', bar).onclick = onNext;
+  $('[data-back]', bar).onclick = async () => {
+    if (!S.aiOpen) toggleAi();
+    await renderAi();
+    const b = $$('[data-guide]', $('#aiPanel') || document).find(b => b.dataset.guide === p.id);
+    b?.closest('.m')?.scrollIntoView({ block: 'nearest' });
+  };
+  if ($('[data-total]', bar)) {
+    const update = () => {
+      const current = $$('[data-inst], [data-open], .card.ext', page);
+      $('[data-total]', bar).textContent = current.length + ' résultat(s)';
+      if (detail) detail.hidden = current.length !== 1 || current[0].dataset.inst !== rows[0].dataset.inst;
+      for (const row of current) {
+        row.classList.add('hub-match');
+        row.classList.toggle('hub-problem', !!row.querySelector('.svc-etat .held'));
+      }
+    };
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(page, { childList: true });
+    d.dispose = () => observer.disconnect();
+  }
+  return rows;
+}
+
+/* A plan runs as the server has stored it, whether it is approved from the
+   conversation or from its draft; the page then shows what it did. */
+async function runPlan(id) {
+  const r = await POST(`/api/agent/${encodeURIComponent(id)}/execute`);
+  toast(r.status === 'done' ? 'Plan exécuté' : 'Plan interrompu', r.status === 'done' ? 'ok' : 'err');
+  renderAi();
+  if (S.page === 'draft') {
+    if (S.plan.id !== id) return;
+    const made = r.results?.map(x => x.result?.workflow || x.result?.updated).find(Boolean);
+    if (r.status !== 'done') S.draft?.settle(r);
+    else if (made) navigate('editor', made);
+    else navigate('wf');
+  } else if (S.page !== 'editor') navigate(S.page);
+}
+async function refusePlan(id) {
+  await POST(`/api/agent/${encodeURIComponent(id)}/reject`);
+  renderAi();
+  if (S.page === 'draft' && S.plan.id === id) navigate('wf');
+}
+function planLine(s, i, res) {
+  const texte = !res ? '' : res.ok ? (res.result?.note || 'fait') : res.skipped ? (typeof s.deja === 'string' ? s.deja : s.deja ? 'déjà actif' : 'ignoré') : res.error;
+  return html`<li><span class="num">${i + 1}</span><span>${s.label}${s.problems?.length && !res?.error?.includes(s.problems[0]) ? html`<span class="pb">${s.problems.join(' ; ')}</span>` : ''}${res ? html`<span class="res ${res.ok ? 'ok-t' : res.skipped ? 'muted' : 'err'}">${texte}</span>` : ''}</span></li>`;
 }
 
 async function renderAi() {
@@ -2706,18 +2782,12 @@ async function renderAi() {
   }
   if (!panel.isConnected) return;
   const cfg = ai.connections.find(c => c.roles.includes('config')) || ai.connections[0];
-  const resultat = (s, res) => {
-    if (!res) return '';
-    const texte = res.ok ? (res.result?.note || 'fait') : res.skipped ? (typeof s.deja === 'string' ? s.deja : s.deja ? 'déjà actif' : 'ignoré') : res.error;
-    return html`<span class="res ${res.ok ? 'ok-t' : res.skipped ? 'muted' : 'err'}">${texte}</span>`;
-  };
-  const stepLine = (s, i, res) => html`<li><span class="num">${i + 1}</span><span>${s.label}${s.problems?.length ? html`<span class="pb">${s.problems.join(' ; ')}</span>` : ''}${resultat(s, res)}</span></li>`;
   const echange = p => {
     const widgets = (p.widgets || []).map(widget);
     return html`${p.voix ? '' : html`<div class="m u">${p.autreCompte ? html`<span class="chip">un autre compte</span> ` : ''}${p.request}</div>`}<div class="m a${p.widgets?.length || p.voix ? ' large' : ''}${p.voix ? ' vocal' : ''}">${p.voix
         ? tourVocal(p, widgets)
         : [rendu(p.reply || (p.steps.length ? 'Voici le plan :' : '')), widgets]}
-      ${p.steps.length ? html`<ol class="steps2">${p.steps.map((s, i) => stepLine(s, i, p.results?.find(r => r.step === i)))}</ol>` : ''}
+      ${p.steps.length ? html`<ol class="steps2">${p.steps.map((s, i) => planLine(s, i, p.results?.find(r => r.step === i)))}</ol>` : ''}
       ${p.status === 'proposed' ? html`<div class="actions plan-actions"><button class="btn solid sm" data-exec=${p.id} disabled=${ai.autonomy === 'conseil'}>${I('check', 13)}Valider</button><button class="btn sm" data-rej=${p.id}>Refuser</button></div>` : p.steps.length ? html`<span class="res muted">${STATUTS_PLAN[p.status] || ''}</span>` : ''}
       ${p.choix && p === hist[hist.length - 1] && !S.agentBusy ? html`<div class="choix">${p.choix.map((c, i) => html`<button class="btn sm ${c.recommande ? 'solid' : ''}" data-choix=${i} title=${c.pourquoi || ''}>${c.recommande ? I('check', 13) : ''}${c.canal}${c.recommande ? html` <small>conseillé</small>` : ''}</button>`)}</div>` : ''}
       ${(p.suggestions || []).map(g => html`<div class="propo"><span class="itile">${I('plus', 14)}</span><div class="grow"><b>${g.nom || g.name}</b><p>${g.pourquoi}</p></div><button class="btn sm" data-inst-ext=${g.extId}>Voir</button></div>`)}
@@ -2829,12 +2899,8 @@ async function renderAi() {
   $$('[data-sugg]', panel).forEach(b => { b.onclick = () => ask(SUGG[Number(b.dataset.sugg)]); });
   // Choisir un compte : la demande d'origine repart, sur ce compte.
   $$('[data-choix]', panel).forEach(b => { b.onclick = () => { const c = hist[hist.length - 1]?.choix?.[Number(b.dataset.choix)]; if (c) ask(`Sur le compte « ${c.canal} »`); }; });
-  $$('[data-exec]', panel).forEach(b => { b.onclick = async () => {
-    b.disabled = true;
-    try { const r = await POST(`/api/agent/${encodeURIComponent(b.dataset.exec)}/execute`); toast(r.status === 'done' ? 'Plan exécuté' : 'Plan interrompu', r.status === 'done' ? 'ok' : 'err'); } catch (e) { fail(e); }
-    renderAi(); if (S.page !== 'editor') navigate(S.page);
-  }; });
-  $$('[data-rej]', panel).forEach(b => { b.onclick = async () => { await POST(`/api/agent/${encodeURIComponent(b.dataset.rej)}/reject`).catch(fail); renderAi(); }; });
+  $$('[data-exec]', panel).forEach(b => { b.onclick = () => { b.disabled = true; runPlan(b.dataset.exec).catch(e => { fail(e); renderAi(); }); }; });
+  $$('[data-rej]', panel).forEach(b => { b.onclick = () => refusePlan(b.dataset.rej).catch(e => { fail(e); renderAi(); }); });
   $$('[data-rejouer]', panel).forEach(b => { b.onclick = () => { const p = hist.find(x => x.id === b.dataset.rejouer); rejouer(p?.parole || p?.reply); }; });
   $('#aiVoixBtn', panel).onclick = () => basculerVoix().catch(fail);
   monterVoix();
