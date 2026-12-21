@@ -607,6 +607,10 @@ Aucun contrôle ne change de statut ; aucune route, aucune donnée, aucune sorti
 
 Aucun contrôle ne change de statut ; aucune route, aucune donnée, aucune sortie réseau. Le socle lit un réglage de plus, `SOCLE_DECOR` (`mains` par défaut, ou `ange`), validé contre une liste fermée comme `SOCLE_THEME` : une valeur inconnue arrête le démarrage. Le serveur le pose en attribut `data-decor` sur la page, que la porte d’entrée lit pour choisir son motif ; avec la valeur par défaut la page servie est identique octet pour octet. La politique de contenu est inchangée. Contrôles rejoués : essais du Hub et du socle (un nouveau : décor par défaut inchangé, ange posé, valeur inconnue refusée) ; empreintes du socle mises à jour ; identité et fuseau du commit (CodexX64, UTC, aucune mention d’outil) ; liste d’anonymat sur le diff.
 
+## 2026-12-21 (0.36.11) — Workflow previews
+
+The graph preview uses text nodes and displays parameter names only. It cannot save, activate or execute workflows.
+
 ## 2026-12-21 (0.36.10) — Assistant navigation
 
 The visual guide selects from fixed Hub views. Replaying a response does not call plan execution. Existing server permissions, autonomy settings and step-up rules still apply. The optional JSON tool adapter returns tool requests to the calling service, which remains responsible for authorization and argument validation.

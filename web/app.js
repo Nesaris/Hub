@@ -6,6 +6,7 @@ import { courbe, jauge, calendrier } from '/socle/graphes.js';
 import { installerDisposition, controleDisposition, choisirDisposition, choixPersonnel, schemaDisposition, LIBELLES_DISPOSITION } from '/socle/disposition.js';
 import { I, P } from './icons.js';
 import { destinations, selectRows, indicate } from './pilot.js';
+import { drawPlan, graphs } from './workflow-preview.js';
 import { $, $$, html, poser, rendre, element, defileEncore, api, session, GET, POST, PUT, PATCH, DEL, toast, fail, pulse, modal, confirmBox, formulaire, champForm, readForm, bindDynamic, when, sparkSvg, statusTag, originChip, ecouterApercu } from './lib.js';
 import { openEditor } from './editor.js';
 import { basculerVoix, monter as monterVoix, tourVocal, rejouer, arreter as arreterVoix, brancher as brancherVoix } from './voix.js';
@@ -2540,6 +2541,7 @@ async function guideAnswer(p, index = 0) {
       <button class="btn sm" data-back>${p.status === 'proposed' ? 'Examiner le plan' : 'Réponse'}</button>
       <button class="btn sm" data-clear>Quitter le guidage</button></div>`);
     page.before(bar);
+    if (d.page === 'wf' && graphs(p).length) drawPlan(page, p);
     const detail = $('[data-detail]', bar);
     if (detail) detail.onclick = () => instanceDialog(rows[0].dataset.inst).catch(fail);
     $('[data-clear]', bar).onclick = () => navigate(d.page);
@@ -2568,7 +2570,7 @@ async function guideAnswer(p, index = 0) {
     }
     if (signal.aborted) return;
     const setting = /smtp|courriel/.test(d.q) ? '#melHote' : /exposition/.test(d.q) ? '#expoMode' : /variable/.test(d.q) ? '#vKey' : '';
-    const target = rows[0] || (setting && $(setting, page)) || $('h1', page);
+    const target = $('.graph-preview', page) || rows[0] || (setting && $(setting, page)) || $('h1', page);
     await indicate(target, signal);
   } finally { stop(); }
 }

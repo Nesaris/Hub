@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.36.11",
+    "date": "2026-12-21",
+    "points": ["L’assistant affiche progressivement les blocs et les liaisons des workflows proposés. Le bouton Afficher tout révèle le graphe complet."]
+  },
+  {
     "version": "0.36.10",
     "date": "2026-12-21",
     "points": [
