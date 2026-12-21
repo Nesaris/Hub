@@ -622,3 +622,7 @@ The visual guide selects from fixed Hub views. Replaying a response does not cal
 ## Suivi du 2026-12-20 (0.36.9) : gamme Studio dans le socle
 
 Aucun contrôle ne change de statut ; aucune route, aucune donnée, aucune sortie réseau. La feuille `soma.css` du socle reçoit les règles de la gamme Studio, déjà servies par le Hub, et le socle sert la police Hanken Grotesk (SIL OFL 1.1, licence jointe) depuis son propre dossier `polices/` : rien n'est chargé d'un tiers, la politique de contenu est inchangée. Le Hub n'envoie `studio` dans `{{hub.apparence}}` qu'aux services dont le Compose l'annonce par une ligne de commentaire (`# hub-gammes: studio`) : un socle plus ancien refuserait cette valeur au démarrage, il reçoit SOMA comme avant ; un commentaire plutôt qu'une variable, pour qu'un Hub plus ancien, qui refuse toute variable inconnue, puisse toujours déployer ces services. Contrôles rejoués : essais du Hub et du socle (deux nouveaux : jetons Studio clair et sombre, connexion, polices présentes ; Studio envoyée au seul service qui l'annonce) ; empreintes du socle mises à jour ; identité et fuseau du commit (CodexX64, UTC, aucune mention d'outil) ; liste d'anonymat sur le diff.
+
+## 0.37.0 · Service update notices
+
+The Hub sends expiring notices only to opted-in local installations over their existing authenticated channel. A link selects an instance. Updates still require an administrator to act in the Hub.

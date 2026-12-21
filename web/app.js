@@ -151,7 +151,12 @@ async function boot() {
   /* #assistant?q=… : une autre IA (MapMyLAN…) passe la main au Hub pour une
      action qui est de son ressort. La demande est pré-remplie, pas envoyée :
      c'est ici qu'on la relit et qu'on la valide. */
-  if (/^assistant\b/.test(hash[0])) {
+  const updateLink = hash[0] === 'update' && /^i_[\w-]{1,96}$/.test(hash[1]);
+  if (updateLink) {
+    S.extTab = 'installed';
+    navigate('ext');
+    if (session.role === 'admin') instanceDialog(hash[1]).catch(fail);
+  } else if (/^assistant\b/.test(hash[0])) {
     let q = '';
     try { q = new URLSearchParams(hash[0].split('?')[1] || '').get('q') || ''; } catch { /* adresse illisible : rien de pré-rempli */ }
     navigate('dash');
@@ -168,7 +173,18 @@ async function boot() {
   // suite) : une version poussée sur GitHub se voit sans rien cliquer.
   if (session.role === 'admin') {
     POST('/api/catalog/refresh', { auto: true }).then(annoncerMisesAJour).catch(() => {});
-    proposerIa().catch(() => {});
+    if (!updateLink) proposerIa().catch(() => {});
+    let timer;
+    function refreshUpdates() {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!document.hidden) GET('/api/instances').then(peindreCompteExt).catch(() => {});
+      }, 400);
+    }
+    app.on('catalog', refreshUpdates);
+    app.on('instance', refreshUpdates);
+    document.addEventListener('visibilitychange', refreshUpdates);
+    setInterval(refreshUpdates, 60000);
   }
 }
 
@@ -208,26 +224,71 @@ async function proposerIa() {
   });
 }
 
-/* Les services dont le catalogue propose une version plus récente : un
-   compteur sur « Extensions », et une annonce par version, pas à chaque page. */
+// The link only opens the matching service. Installation still requires
+// an explicit click in the authenticated Hub, using its usual update route.
+const updateLabels = {
+  en: ['Update available', 'Updates available', 'Update', 'Later', 'View updates', 'New build'],
+  fr: ['Mise à jour disponible', 'Mises à jour disponibles', 'Mettre à jour', 'Plus tard', 'Voir les mises à jour', 'Nouvelle image'],
+  es: ['Actualización disponible', 'Actualizaciones disponibles', 'Actualizar', 'Más tarde', 'Ver actualizaciones', 'Nueva imagen'],
+  de: ['Update verfügbar', 'Updates verfügbar', 'Aktualisieren', 'Später', 'Updates anzeigen', 'Neues Image'],
+  pt: ['Atualização disponível', 'Atualizações disponíveis', 'Atualizar', 'Mais tarde', 'Ver atualizações', 'Nova imagem'],
+  it: ['Aggiornamento disponibile', 'Aggiornamenti disponibili', 'Aggiorna', 'Più tardi', 'Vedi aggiornamenti', 'Nuova immagine'],
+};
+const postponed = new Map();
+let availableUpdates = [];
+const noticeKey = i => 'hub:later:' + session.user + ':' + i.id;
+const noticeVersion = i => JSON.stringify([i.miseAJour, i.imageNeuve, i.remplacePar?.id]);
+function drawUpdates() {
+  const bar = $('#serviceUpdates'), settings = $('#settingsUpdates');
+  if (!bar || session.role !== 'admin') return;
+  const [one, many, update, later, show, image] = updateLabels[document.documentElement.lang.split('-')[0]] || updateLabels.en;
+  const pending = availableUpdates.filter(i => {
+    const key = noticeKey(i);
+    try { return localStorage.getItem(key) !== noticeVersion(i); }
+    catch { return postponed.get(key) !== noticeVersion(i); }
+  });
+  const label = i => [i.name, i.remplacePar?.name, i.imageNeuve ? image : 'v' + i.miseAJour].filter(Boolean).join(' · ');
+  const action = i => html`<button type="button" class="btn sm solid" data-maj=${i.id}>${I('refresh', 14)}${update}</button>`;
+  const bind = host => $$('[data-maj]', host).forEach(b => {
+    b.onclick = () => actionMaj(b.dataset.maj);
+    peindreMaj(b.dataset.maj, host);
+  });
+  bar.hidden = !pending.length || S.page === 'settings';
+  if (!bar.hidden) {
+    const single = pending.length === 1;
+    poser(bar, html`<div class="up-info"><b>${single ? one : many}</b> <span>${single ? label(pending[0]) : pending.map(i => i.name).join(', ')}</span></div>
+      <div class="up-actions">${single ? action(pending[0]) : html`<button type="button" class="btn sm solid" id="reviewUpdates">${show} (${pending.length})</button>`}
+      <button type="button" class="btn sm flat" id="laterUpdates">${later}</button></div>`);
+    bind(bar);
+    if (!single) $('#reviewUpdates', bar).onclick = () => navigate('settings');
+    $('#laterUpdates', bar).onclick = () => {
+      for (const i of pending) {
+        postponed.set(noticeKey(i), noticeVersion(i));
+        try { localStorage.setItem(noticeKey(i), noticeVersion(i)); } catch { /* memory only */ }
+      }
+      drawUpdates();
+    };
+  }
+  if (settings) {
+    settings.hidden = !availableUpdates.length;
+    poser(settings, availableUpdates.map(i => html`<div class="service-update"><div class="up-info"><b>${one}</b> <span>${label(i)}</span></div>${action(i)}</div>`));
+    bind(settings);
+  }
+}
+window.addEventListener('storage', e => { if (e.key?.startsWith('hub:later:')) drawUpdates(); });
+
 async function annoncerMisesAJour() {
   const inst = await GET('/api/instances');
-  const maj = inst.filter(i => i.miseAJour);
-  counts.majs = maj.length;
+  counts.majs = inst.filter(i => i.miseAJour).length;
   peindreCompteExt(inst);
-  let vues = [];
-  try { vues = JSON.parse(sessionStorage.getItem('hub_maj_vues') || '[]'); } catch { /* stockage indisponible */ }
-  const neuves = maj.filter(i => !vues.includes(`${i.id}@${i.miseAJour}`));
-  if (neuves.length) {
-    toast(neuves.length === 1 ? (neuves[0].imageNeuve ? `Mise à jour disponible : nouvelle image de ${neuves[0].ext.name} construite sur la machine` : (neuves[0].remplacePar ? `Mise à jour disponible : ${neuves[0].ext.name} devient ${neuves[0].remplacePar.name} ${neuves[0].miseAJour}` : `Mise à jour disponible : ${neuves[0].ext.name} ${neuves[0].miseAJour} (installé : ${neuves[0].version})`)) : `${neuves.length} mises à jour disponibles — Extensions → Mes services`);
-    try { sessionStorage.setItem('hub_maj_vues', JSON.stringify([...vues, ...neuves.map(i => `${i.id}@${i.miseAJour}`)].slice(-50))); } catch { /* stockage indisponible */ }
-  }
   // La page Extensions ouverte se repeint sur place : naviguer à nouveau la
   // ramenait en haut, au milieu d'une lecture, après chaque actualisation du
   // catalogue ou mise à jour.
   if (S.page === 'ext' && $('#page')) viewExt($('#page'), navToken).catch(() => {});
 }
 function peindreCompteExt(inst) {
+  availableUpdates = inst.filter(i => i.miseAJour && i.mode === 'compose' && i.status !== 'installing');
+  drawUpdates();
   const c = $('[data-cnt="ext"]'); if (!c) return;
   const maj = inst.filter(i => i.miseAJour).length;
   poser(c, maj ? html`<span class="maj-pastille" title="${maj} mise(s) à jour">${maj} maj</span>` : String(inst.length));
@@ -257,6 +318,7 @@ function shell() {
     </nav>
     <div class="voile-rail"></div>
     <div class="main">
+      <div class="service-update" id="serviceUpdates" role="status" hidden></div>
       <header class="top"><button class="ghost menu" type="button" aria-label="Menu">${icone('menu')}</button><span class="st-fil" id="stFil"></span><div class="grow"></div>
         <div class="topright" id="topright"><button class="ghost" type="button" id="logout" aria-label="Se déconnecter" title="Se déconnecter">${I('power')}</button><span class="who" title=${session.user}>${session.user.slice(0, 2).toUpperCase()}</span></div></header>
       <div class="stage" id="stage"><div class="page" id="page"></div></div>
@@ -766,11 +828,12 @@ function detailMaj(id) {
 // Le bouton d'un service : démarre la mise à jour, ou ouvre le détail si elle est déjà en route.
 function actionMaj(id) {
   if (majSuivi.has(id)) return detailMaj(id);
-  mettreAJour(id);
+  mettreAJour(id).catch(fail);
 }
 async function mettreAJour(id) {
   if (majSuivi.has(id)) return;
   const i = await GET(`/api/instances/${encodeURIComponent(id)}`);
+  if (majSuivi.has(id) || i.status === 'installing' || !i.miseAJour) return refreshCounts();
   const e = { lignes: [], etat: 'cours', ouvert: null, nom: i.name, sub: `${i.ext.name} ${i.version} → ${i.remplacePar ? `${i.remplacePar.name} ` : ''}${i.miseAJour || i.version}` };
   majSuivi.set(id, e);
   peindreMaj(id);
@@ -937,7 +1000,7 @@ async function instanceDialog(id) {
   modal({
     wide: true, title: i.name, sub: `${m.name} ${i.version} · ${i.mode === 'remote' ? 'distant' : 'installé ici'}${adresseService(i) ? ` · ${adresseService(i)}` : ''}`,
     body: html`
-      ${i.miseAJour ? html`<div class="maj-bandeau"><span class="itile key cache-s">${I('refresh', 16)}</span><div class="grow"><b>${i.imageNeuve ? 'Nouvelle image construite sur la machine' : i.remplacePar ? `${i.ext.name} devient ${i.remplacePar.name} ${i.miseAJour}` : `Version ${i.miseAJour} disponible`}</b><span class="mini">${i.imageNeuve ? 'Même version, code plus récent : elle n’a pas encore remplacé celle qui tourne. ' : `En place : ${i.version}. `}${i.remplacePar && i.mode === 'compose' ? 'Même service sous son nouveau nom : réglages, données et adresses publiées suivent ; l’ancien volume reste intact, et tout revient comme avant si le nouveau ne démarre pas.' : i.mode === 'compose' ? 'Le Hub reprend le manifeste, retélécharge les images et relance la pile — les volumes et les données restent.' : 'Service distant : le Hub reprend le nouveau manifeste ; le service se met à jour sur sa machine.'}</span></div><button class="btn solid sm" id="majNow">${I('refresh', 13)}Mettre à jour</button></div>` : ''}
+      ${admin && i.miseAJour ? html`<div class="maj-bandeau"><span class="itile key cache-s">${I('refresh', 16)}</span><div class="grow"><b>${i.imageNeuve ? 'Nouvelle image construite sur la machine' : i.remplacePar ? `${i.ext.name} devient ${i.remplacePar.name} ${i.miseAJour}` : `Version ${i.miseAJour} disponible`}</b><span class="mini">${i.imageNeuve ? 'Même version, code plus récent : elle n’a pas encore remplacé celle qui tourne. ' : `En place : ${i.version}. `}${i.remplacePar && i.mode === 'compose' ? 'Même service sous son nouveau nom : réglages, données et adresses publiées suivent ; l’ancien volume reste intact, et tout revient comme avant si le nouveau ne démarre pas.' : i.mode === 'compose' ? 'Le Hub reprend le manifeste, retélécharge les images et relance la pile — les volumes et les données restent.' : 'Service distant : le Hub reprend le nouveau manifeste ; le service se met à jour sur sa machine.'}</span></div><button class="btn solid sm" id="majNow">${I('refresh', 13)}Mettre à jour</button></div>` : ''}
       <div class="svc-tete"><div class="row">${statusTag(i.status)}<span class="mini">${i.statusDetail || ''}</span></div><div class="svc-act"><button class="btn sm" id="check">${I('refresh', 13)}Vérifier</button>${admin ? html`<button class="btn sm" id="syncMan" title="Reprendre le manifeste publié dans le catalogue">${I('export', 13)}Manifeste</button>` : ''}${admin && i.mode === 'compose' ? html`<button class="btn sm" id="redeploy" title="Reprendre le manifeste, re-rendre le Compose et relancer la pile. Les volumes ne sont pas touchés.">${I('refresh', 13)}Redéployer</button><button class="btn sm" id="logs">${I('logs', 13)}Journaux</button>` : ''}${admin && m.install.remote?.supported ? html`<button class="btn sm" id="autreMachine" title="Le même service, sur une autre machine : une seconde instance, avec ses propres réglages.">${I('globe', 13)}Autre machine</button>` : ''}</div></div>
       ${i.mode === 'remote' ? html`<div class="fl"><label for="iUrl">Adresse</label><input class="field mono" id="iUrl" value=${i.url}></div>` : ''}
       ${(i.open || []).length && i.mode !== 'remote' ? html`<div class="hookbox"><b>Ouvrir le service</b>${i.open.map(o => html`<span><a class="link" href=${urlOuverture(o)} target="_blank" rel="noopener">${urlOuverture(o)}</a> — ${o.label}${o.host ? ', depuis cette machine (tunnel SSH depuis ailleurs)' : ''}</span>`)}<span class="mini">Entre services, le Hub utilise ${i.url} : ce nom ne résout que sur son réseau Docker.</span></div>` : ''}
@@ -2032,6 +2095,7 @@ async function viewSettings(el, t) {
   const roleLbl = { config: 'assistant', workflows: 'workflows', embeddings: 'embeddings' };
   const AUTONOMIES = [['conseil', 'Conseil', 'L’assistant propose, tu fais toi-même.'], ['validation', 'Validation (recommandé)', 'Chaque plan attend ton clic.'], ['autonome', 'Autonome', 'Il fait seul ce qui se défait : créer, corriger, activer, tester, t’écrire sur tes canaux. Supprimer, installer, régler un service, et tout workflow qui envoie des données ailleurs attendent ton accord.']];
   poser(el, headrow('Réglages', 'Exposition, IA, assistant et variables partagées.'), html`
+  <div id="settingsUpdates" hidden></div>
   <div class="card">
     <div class="sec"><span class="itile key">${I('globe')}</span><div class="grow"><h2>Exposition des services</h2>
       <p>Comment on atteint un service depuis l’extérieur de la machine. Seuls les ports destinés aux humains sont concernés : une base de données reste sur la boucle locale quoi qu’on règle.</p></div></div>
@@ -2107,6 +2171,7 @@ async function viewSettings(el, t) {
     ${vars.map(v => html`<div class="setrow"><div class="grow"><b class="mono">${v.key}</b><small class="coupe">${v.secret ? 'secrète' : v.value}</small></div><div class="r"><button class="btn flat sm danger" data-delvar=${v.key}>Supprimer</button></div></div>`)}
     <div class="addrow"><div class="fl"><label for="vKey">Nom</label><input class="field mono" id="vKey" placeholder="DOMAINE"></div><div class="fl"><label for="vVal">Valeur</label><input class="field" id="vVal"></div><label class="check"><input type="checkbox" id="vSec"> secrète</label><button class="btn solid" id="addVar">Ajouter</button></div>
   </div>`);
+  drawUpdates();
   $('#expoSave', el).onclick = e => pulse(e.currentTarget, async () => {
     const r = await PUT('/api/exposition', { global: $('#expoMode', el).value, machine: $('#expoMachine', el).value.trim() });
     $('#expoRes', el).textContent = r.aRedeployer.length

@@ -13,6 +13,7 @@ import { Registry } from './registry.js';
 import { Adaptation } from './adaptation.js';
 import { Services } from './services.js';
 import { Runtime } from './runtime.js';
+import { serviceUpdates } from './service-updates.js';
 import { Capabilities } from './capabilities.js';
 import { WorkflowStore } from './workflows/store.js';
 import { Engine } from './workflows/engine.js';
@@ -238,6 +239,11 @@ export async function buildHub({ dbFile = path.join(config.dataDir, 'hub.db'), d
     alertes.demarrer();
     bots.demarrer();
     const signaler = domaine => e => log.warn(domaine, e.message);
+    const notifyUpdates = serviceUpdates({ services, runtime, connexions, config, env, tls });
+    const onCatalog = () => notifyUpdates().catch(signaler('updates'));
+    every(60000, notifyUpdates);
+    bus.on('catalog', onCatalog);
+    onCatalog();
     setTimeout(() => cerveau.publier().catch(signaler('cerveau')), 20000).unref();
     setTimeout(() => voix.synchroniserLien().catch(e => log.warn('voix', e.message)), 25000).unref();
     // Une image reconstruite sur la machine, même version : « Mettre à jour » s'allume aussi.

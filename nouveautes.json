@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.37.0",
+    "date": "2026-12-21",
+    "points": ["Review service updates from the top bar or Settings. Managed services can open their update in the Hub for confirmation."]
+  },
+  {
     "version": "0.36.12",
     "date": "2026-12-21",
     "points": [
