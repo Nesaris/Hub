@@ -181,8 +181,9 @@ async function boot() {
         if (!document.hidden) GET('/api/instances').then(peindreCompteExt).catch(() => {});
       }, 400);
     }
-    app.on('catalog', refreshUpdates);
-    app.on('instance', refreshUpdates);
+    // These listeners belong to the shell and must survive page navigation.
+    es.addEventListener('catalog', refreshUpdates);
+    es.addEventListener('instance', refreshUpdates);
     document.addEventListener('visibilitychange', refreshUpdates);
     setInterval(refreshUpdates, 60000);
   }
@@ -287,7 +288,7 @@ async function annoncerMisesAJour() {
   if (S.page === 'ext' && $('#page')) viewExt($('#page'), navToken).catch(() => {});
 }
 function peindreCompteExt(inst) {
-  availableUpdates = inst.filter(i => i.miseAJour && i.mode === 'compose' && i.status !== 'installing');
+  availableUpdates = inst.filter(i => i.miseAJour && i.mode === 'compose' && (i.status !== 'installing' || majSuivi.has(i.id)));
   drawUpdates();
   const c = $('[data-cnt="ext"]'); if (!c) return;
   const maj = inst.filter(i => i.miseAJour).length;
@@ -387,6 +388,7 @@ async function navigate(page, arg, guide = null) {
   // écouteurs) ; le reste du cadre ne bouge pas.
   const el = element(html`<div class="page" id="page"></div>`);
   $('#page').replaceWith(el);
+  drawUpdates();
   $('#stage').scrollTop = 0; window.scrollTo(0, 0);
   refreshCounts();
   const views = { dash: viewDash, ext: viewExt, wf: viewWf, editor: viewEditor, probes: viewProbes, liens: viewLiens, conn: viewConnexions, journal: viewJournal, theme: viewTheme, settings: viewSettings, ia: viewIA, users: viewUsers, secrets: viewSecrets, securite: viewSecurite, comptes: viewComptes };
@@ -1043,7 +1045,7 @@ async function instanceDialog(id) {
     ],
     onOpen: (me, fermer) => {
       if ($('#iCfg', me)) bindDynamic($('#iCfg', me), i.id, 'config', null);
-      if ($("#majNow", me)) $("#majNow", me).onclick = () => { fermer(); mettreAJour(i.id); };
+      if ($("#majNow", me)) $("#majNow", me).onclick = () => { fermer(); actionMaj(i.id); };
       $('#check', me).onclick = () => pulse($('#check', me), async () => {
         const r = await POST(`${base}/check`);
         if (!r.ok) throw new Error(`Injoignable : ${r.error}`);
