@@ -23,7 +23,7 @@ export const NODE_DEFS = {
   'trigger.webhook': { cat: 'trigger', name: 'Webhook entrant', icon: 'hook', sub: 'POST /hooks/…', trigger: true, params: [
     F('auth', 'Vérification', 'select', { options: [{ value: 'hmac', label: 'Signature HMAC (X-Hub-Signature: sha256=…)' }, { value: 'token', label: 'Jeton (X-Hub-Token)' }], default: 'hmac' }),
   ] },
-  'trigger.cron': { cat: 'trigger', name: 'Planification', icon: 'cal', sub: 'expression cron', trigger: true, params: [F('expr', 'Expression cron', 'cron', { default: '*/5 * * * *', required: true, help: 'minute heure jour mois jour-semaine, heure du serveur' })] },
+  'trigger.cron': { cat: 'trigger', name: 'Planification', icon: 'cal', sub: 'expression cron', trigger: true, params: [F('expr', 'Expression cron', 'cron', { default: '*/5 * * * *', required: true, help: 'minute heure jour mois jour-semaine, à ton heure (le fuseau du Hub)' })] },
   'trigger.interval': { cat: 'trigger', name: 'Intervalle', icon: 'refresh', sub: 'toutes les n minutes', trigger: true, params: [F('every', 'Toutes les', 'duration', { default: '10m', required: true })] },
   'trigger.service': { cat: 'trigger', name: 'Déclencheur de service', icon: 'server', sub: 'défini par le service', trigger: true, service: 'trigger', params: [] },
   'trigger.probe': { cat: 'trigger', name: 'Seuil de sonde', icon: 'gauge', sub: 'valeur au-delà d’un seuil', trigger: true, params: [

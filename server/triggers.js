@@ -111,12 +111,15 @@ export class Triggers {
     for (const l of this.listeners.values()) if (l.event === event) { try { l.fn(payload); } catch (e) { log.warn(e.message); } }
   }
 
-  cronTick() {
-    const d = new Date();
-    const minute = Math.floor(d.getTime() / 60000);
+  cronTick(now = Date.now()) {
+    const minute = Math.floor(now / 60000);
     if (minute === this.lastMinute) return;
+    // A minute missed while the machine was busy or asleep is caught up, five
+    // at most, and a schedule runs once for all of them.
+    const from = this.lastMinute < 0 ? minute : Math.max(this.lastMinute + 1, minute - 4);
     this.lastMinute = minute;
-    for (const j of this.cronJobs.values()) if (cronMatches(j.fields, d)) j.fire();
+    for (const j of this.cronJobs.values())
+      for (let m = from; m <= minute; m++) if (cronMatches(j.fields, new Date(m * 60000))) { j.fire(); break; }
   }
 
   ensureSubscription(workflowId, nodeId, kind) {

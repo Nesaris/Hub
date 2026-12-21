@@ -84,6 +84,56 @@ test('cron', () => {
   assert.equal(nextRun('0 3 * * *', new Date(2026, 8, 17, 12, 0)).getHours(), 3);
 });
 
+test('cron : à l’heure de l’utilisateur, changements d’heure compris', () => {
+  const paris = 'Europe/Paris', next = (expr, from, tz = paris) => nextRun(expr, new Date(from), tz).toISOString();
+  // Eight in the morning is eight on the user's clock, winter and summer.
+  assert.equal(next('0 8 * * *', '2026-12-21T23:00:00Z'), '2026-12-22T07:00:00.000Z');
+  assert.equal(next('0 8 * * *', '2026-07-01T12:00:00Z'), '2026-07-02T06:00:00.000Z');
+  assert.equal(next('0 8 * * *', '2026-12-21T23:00:00Z', 'America/New_York'), '2026-12-22T13:00:00.000Z');
+  assert.equal(next('30 9 * * 1-5', '2026-12-25T12:00:00Z', 'Asia/Kolkata'), '2026-12-28T04:00:00.000Z', 'demi-heure de décalage');
+  // The weekday is the user's too: Monday 00:30 in Paris is still Sunday in UTC.
+  assert.equal(next('30 0 * * 1', '2026-12-18T12:00:00Z'), '2026-12-20T23:30:00.000Z');
+  // Clocks go forward: 02:30 does not exist, it runs at the change.
+  assert.equal(next('30 2 * * *', '2026-03-28T12:00:00Z'), '2026-03-29T01:00:00.000Z');
+  assert.equal(next('30 2 * * *', '2026-03-29T01:00:00Z'), '2026-03-30T00:30:00.000Z');
+  // Clocks go back: 02:30 comes twice, it runs once; « every half hour » goes on.
+  assert.equal(next('30 2 * * *', '2026-10-24T12:00:00Z'), '2026-10-25T00:30:00.000Z');
+  assert.equal(next('30 2 * * *', '2026-10-25T00:30:00Z'), '2026-10-26T01:30:00.000Z');
+  assert.equal(next('*/30 * * * *', '2026-10-25T00:30:00Z'), '2026-10-25T01:00:00.000Z');
+  // Every minute of a year, the clock and the « next run » agree.
+  for (const expr of ['30 2 * * *', '15 */6 * * 0', '0 9 1 * *']) {
+    const f = parseCron(expr), runs = [];
+    for (let t = Date.UTC(2026, 2, 27); t < Date.UTC(2026, 3, 3); t += 60e3) if (cronMatches(f, new Date(t), paris)) runs.push(t);
+    for (let t = Date.UTC(2026, 9, 23); t < Date.UTC(2026, 10, 3); t += 60e3) if (cronMatches(f, new Date(t), paris)) runs.push(t);
+    for (const [a, b] of [[Date.UTC(2026, 2, 27), Date.UTC(2026, 3, 3)], [Date.UTC(2026, 9, 23), Date.UTC(2026, 10, 3)]]) {
+      const found = [];
+      for (let d = nextRun(expr, new Date(a - 60e3), paris); d && d.getTime() < b; d = nextRun(expr, d, paris)) found.push(d.getTime());
+      assert.deepEqual(found, runs.filter(t => t >= a && t < b), expr);
+    }
+  }
+  // Rare dates are found at once, an impossible one gives nothing.
+  assert.equal(next('0 0 29 2 *', '2026-12-21T00:00:00Z'), '2028-02-28T23:00:00.000Z');
+  assert.equal(nextRun('0 0 30 2 *', new Date(), paris), null);
+  // Sunday is 0 or 7.
+  assert.deepEqual([...parseCron('0 8 * * 7')[4].set], [0]);
+  assert.equal(parseCron('0 8 * * 1-7')[4].set.size, 7);
+  assert.throws(() => parseCron('0 8 * * 8'), /Hors limites/);
+  assert.throws(() => parseCron('0 8-x * * *'), /Hors limites/);
+});
+
+test('cron : une minute sautée est rattrapée, une seule fois', async () => {
+  const { Triggers } = await import('../server/triggers.js');
+  const t = Object.create(Triggers.prototype), runs = [];
+  Object.assign(t, { lastMinute: -1, cronJobs: new Map([['a', { fields: parseCron('* * * * *'), fire: () => runs.push('a') }], ['b', { fields: parseCron('2 * * * *'), fire: () => runs.push('b') }]]) });
+  const h = Date.UTC(2026, 0, 5, 10);
+  t.cronTick(h + 60e3); t.cronTick(h + 75e3);
+  assert.deepEqual(runs, ['a'], 'une fois par minute, même vue deux fois');
+  t.cronTick(h + 4 * 60e3);
+  assert.deepEqual(runs, ['a', 'a', 'b'], 'dix heures deux n’est pas perdue');
+  t.cronTick(h + 3 * 3600e3);
+  assert.deepEqual(runs, ['a', 'a', 'b', 'a'], 'après trois heures d’arrêt, rien d’ancien ne part');
+});
+
 test('comparaisons', () => {
   assert.equal(compare('3', '>=', 3), true);
   assert.equal(compare('abc', 'contient', 'B'), true);
