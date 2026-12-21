@@ -607,6 +607,10 @@ Aucun contrôle ne change de statut ; aucune route, aucune donnée, aucune sorti
 
 Aucun contrôle ne change de statut ; aucune route, aucune donnée, aucune sortie réseau. Le socle lit un réglage de plus, `SOCLE_DECOR` (`mains` par défaut, ou `ange`), validé contre une liste fermée comme `SOCLE_THEME` : une valeur inconnue arrête le démarrage. Le serveur le pose en attribut `data-decor` sur la page, que la porte d’entrée lit pour choisir son motif ; avec la valeur par défaut la page servie est identique octet pour octet. La politique de contenu est inchangée. Contrôles rejoués : essais du Hub et du socle (un nouveau : décor par défaut inchangé, ange posé, valeur inconnue refusée) ; empreintes du socle mises à jour ; identité et fuseau du commit (CodexX64, UTC, aucune mention d’outil) ; liste d’anonymat sur le diff.
 
+## 2026-12-21 (0.36.12) — Update button progress
+
+Interface only: the update button shows progress from the existing install events and opens the log on click. No route, permission or network call changes; the update still goes through the same authenticated endpoint. Status text is written with textContent.
+
 ## 2026-12-21 (0.36.11) — Workflow previews
 
 The graph preview uses text nodes and displays parameter names only. It cannot save, activate or execute workflows.

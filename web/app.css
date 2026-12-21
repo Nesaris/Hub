@@ -624,11 +624,11 @@ table.journal th{padding-top:14px}
 .apercu{display:flex;gap:8px;width:100%}
 .apercu .ecran{flex:1;position:relative;height:74px;border-radius:8px;overflow:hidden;border:1px solid var(--p-trait);background:var(--p-fond)}
 .apercu i{position:absolute;display:block;border-radius:3px}
-.apercu .rail{left:0;top:0;bottom:0;width:22%;padding:0;margin:0;overflow:hidden;border-radius:0;background:var(--p-carte);border-right:1px solid var(--p-trait)}
-.apercu .barre{left:30%;top:12px;width:44%;height:7px;background:var(--p-encre)}
-.apercu .ligne{left:30%;top:28px;width:60%;height:5px;background:var(--p-trait)}
-.apercu .ligne.courte{top:39px;width:38%}
-.apercu .bouton{left:30%;bottom:10px;width:30%;height:11px;border-radius:4px;background:var(--p-accent)}
+.apercu .ap-rail{left:0;top:0;bottom:0;width:22%;padding:0;margin:0;overflow:hidden;border-radius:0;background:var(--p-carte);border-right:1px solid var(--p-trait)}
+.apercu .ap-barre{left:30%;top:12px;width:44%;height:7px;background:var(--p-encre)}
+.apercu .ap-ligne{left:30%;top:28px;width:60%;height:5px;background:var(--p-trait)}
+.apercu .ap-ligne.ap-courte{top:39px;width:38%}
+.apercu .ap-bouton{left:30%;bottom:10px;width:30%;height:11px;border-radius:4px;background:var(--p-accent)}
 .apercu[data-g="soma"] .clair{--p-fond:#F6F6F3;--p-carte:#FFFFFF;--p-trait:#E5E5E0;--p-encre:#14161A;--p-accent:#1B2AFF}
 .apercu[data-g="soma"] .sombre{--p-fond:#0D0E10;--p-carte:#16181B;--p-trait:#23262A;--p-encre:#ECEEF1;--p-accent:#8089FF}
 .apercu[data-g="console"] .clair{--p-fond:#F7F7F8;--p-carte:#FFFFFF;--p-trait:#E4E4E7;--p-encre:#111113;--p-accent:#2563EB}
@@ -637,10 +637,10 @@ table.journal th{padding-top:14px}
 .apercu[data-g="exploitation"] .sombre{--p-fond:#141517;--p-carte:#18191C;--p-trait:#2A2C30;--p-encre:#EDEDEE;--p-accent:#A6CBB5}
 .apercu[data-g="lavande"] .clair{--p-fond:linear-gradient(135deg,#F6E9F3,#E6D8F6);--p-carte:#232326;--p-trait:#E7DFEC;--p-encre:#1D1F55;--p-accent:#2B26F5}
 .apercu[data-g="lavande"] .sombre{--p-fond:linear-gradient(135deg,#1C1629,#120F1A);--p-carte:#0D0C13;--p-trait:#2C2838;--p-encre:#ECEAF7;--p-accent:#8F8BFF}
-.apercu[data-g="lavande"] .rail{left:4%;top:8%;bottom:8%;width:16%;border-radius:8px;border-right:0}
+.apercu[data-g="lavande"] .ap-rail{left:4%;top:8%;bottom:8%;width:16%;border-radius:8px;border-right:0}
 .apercu[data-g="studio"] .clair{--p-fond:#E7E7EB;--p-carte:#FFFFFF;--p-trait:#ECECEF;--p-encre:#111113;--p-accent:#1B2AFF}
 .apercu[data-g="studio"] .sombre{--p-fond:#0E0E11;--p-carte:#18181C;--p-trait:#26262C;--p-encre:#F2F2F4;--p-accent:#9FA8FF}
-.apercu[data-g="studio"] .rail{left:4%;top:8%;bottom:8%;width:16%;border-radius:8px;border-right:0}
+.apercu[data-g="studio"] .ap-rail{left:4%;top:8%;bottom:8%;width:16%;border-radius:8px;border-right:0}
 /* Onglets, portée du thème global, lignes par service et barre d'application. */
 .theme-onglets{margin-bottom:14px}
 .theme-onglets .view{gap:7px}
@@ -1165,6 +1165,8 @@ html:root[data-gamme="studio"] .dialogue{background:var(--surface);border:0;bord
 html:root[data-gamme="studio"] .toast{border:0;background:var(--ink);color:var(--surface);border-radius:999px;box-shadow:var(--lift-hi)}
 html:root[data-gamme="studio"] .chip{border:0;border-radius:999px;font-size:12px;font-weight:600;padding:3px 10px;background:var(--well);color:var(--ink-soft)}
 html:root[data-gamme="studio"] .itile,html:root[data-gamme="studio"] .tile{border-radius:50%}
+html:root[data-gamme="studio"] .logo-ext.a-logo{background:#fff;box-shadow:inset 0 0 0 1px var(--hair)}
+html:root[data-gamme="studio"] .logo-ext.a-logo.plein{background:none;box-shadow:none}
 html:root[data-gamme="studio"] .fig .tile{width:38px;height:38px}
 html:root[data-gamme="studio"] .card{box-shadow:none}
 html:root[data-gamme="studio"] .title,html:root[data-gamme="studio"] .lede{font-family:var(--sans)}
@@ -1326,3 +1328,13 @@ html:root[data-gamme="studio"][data-disposition="droite"] nav.rail{margin:12px 1
 .hub-match{box-shadow:inset 3px 0 var(--accent)}
 .hub-match.hub-problem{box-shadow:inset 3px 0 var(--alarm,#bf3737)}
 #aiForm #aiIn{min-width:0}
+
+/* ---------- mise à jour d'un service : le bouton porte la progression ---------- */
+.btn.maj-suivi{position:relative;overflow:hidden;isolation:isolate;gap:8px;justify-content:center;min-width:128px;background:var(--well);color:var(--ink);box-shadow:inset 0 0 0 1px var(--hair)}
+.btn.maj-suivi::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--p,0%);background:var(--accent);opacity:.22;z-index:-1;transition:width .5s ease}
+.btn.maj-suivi.fini{color:var(--accent)}
+.btn.maj-suivi.fini::before{opacity:.18}
+.btn.maj-suivi.echec{color:var(--alarm)}
+.btn.maj-suivi.echec::before{background:var(--alarm)}
+.btn.maj-suivi .maj-txt{white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.btn.maj-suivi::before{transition:none}}

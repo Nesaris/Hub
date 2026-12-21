@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.36.12",
+    "date": "2026-12-21",
+    "points": [
+      "Mettre à jour un service n’ouvre plus de fenêtre : le bouton devient Installation…, se remplit au fil des étapes, puis affiche Terminé et revient à la normale. Un clic dessus ouvre le détail.",
+      "Gamme Studio : les logos des services restent visibles en thème sombre. Les aperçus de thèmes sont corrigés."
+    ]
+  },
+  {
     "version": "0.36.11",
     "date": "2026-12-21",
     "points": ["L’assistant affiche progressivement les blocs et les liaisons des workflows proposés. Le bouton Afficher tout révèle le graphe complet."]

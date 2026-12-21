@@ -663,7 +663,8 @@ async function viewExt(el, t) {
   });
   // « Ouvrir » part dans un onglet : la fiche du service ne s'ouvre pas derrière.
   $$('[data-lien-externe]', el).forEach(a => a.addEventListener('click', e => e.stopPropagation()));
-  $$('[data-maj]', el).forEach(b => { b.onclick = e => { e.stopPropagation(); mettreAJour(b.dataset.maj, b); }; });
+  REVUE_MAJ = () => { if (document.contains(el)) viewExt(el, t); };
+  $$('[data-maj]', el).forEach(b => { b.onclick = e => { e.stopPropagation(); actionMaj(b.dataset.maj); }; peindreMaj(b.dataset.maj, b.parentElement); });
   // Une version plus récente au catalogue : l'onglet « Mes services » le dit d'emblée.
   if (!S.guide && S.extTab === 'catalog' && inst.some(i => i.miseAJour) && !S.majVu) { S.majVu = true; S.extTab = 'installed'; return viewExt(el, t); }
   // Un refresh qui ne charge rien n'est pas une information neutre : c'est
@@ -727,21 +728,66 @@ async function viewExt(el, t) {
 const CLASSES_ETAPE = { error: 'err', link: 'ln', warn: 'warn', run: '' };
 const etapes = lignes => lignes.map(s => html`<div class=${CLASSES_ETAPE[s.state] ?? 'ok'}>${s.step}</div>`);
 
-/* Mettre à jour un service : la progression s'affiche comme à l'installation. */
-async function mettreAJour(id, btn) {
-  const i = await GET(`/api/instances/${encodeURIComponent(id)}`);
-  const lignes = [];
-  const m = modal({ title: `Mise à jour de ${i.name}`, sub: `${i.ext.name} ${i.version} → ${i.remplacePar ? `${i.remplacePar.name} ` : ''}${i.miseAJour || i.version}`, body: html`<div class="term" id="majSteps"><div>Démarrage…</div></div>`, actions: [{ label: 'Fermer' }] });
+/* Mettre à jour un service : aucune fenêtre ne s'ouvre d'elle-même. Le bouton
+   devient « Installation… » et se remplit au fil des étapes ; on peut cliquer
+   dessus pour suivre le détail, ou attendre : « Terminé », puis tout revient
+   à la normale. */
+let REVUE_MAJ = null;
+const majSuivi = new Map(); // id → { lignes, etat: 'cours' | 'fini' | 'echec', ouvert }
+const pctMaj = e => e.etat === 'cours' ? Math.min(92, Math.round(100 * (1 - 0.82 ** e.lignes.length))) : 100;
+function peindreMaj(id, racine = document) {
+  const e = majSuivi.get(id);
+  $$(`[data-maj="${CSS.escape(id)}"]`, racine).forEach(b => {
+    if (!e) {
+      if (b.dataset.orig !== undefined) { b.innerHTML = b.dataset.orig; b.removeAttribute('data-orig'); }
+      b.classList.remove('maj-suivi', 'fini', 'echec'); b.style.removeProperty('--p'); b.removeAttribute('aria-busy');
+      if (b.dataset.titre !== undefined) b.title = b.dataset.titre;
+      return;
+    }
+    if (b.dataset.orig === undefined) { b.dataset.orig = b.innerHTML; b.dataset.titre = b.title || ''; }
+    b.classList.add('maj-suivi'); b.classList.toggle('fini', e.etat === 'fini'); b.classList.toggle('echec', e.etat === 'echec');
+    b.style.setProperty('--p', pctMaj(e) + '%');
+    b.setAttribute('aria-busy', e.etat === 'cours' ? 'true' : 'false');
+    const dernier = e.lignes.at(-1)?.step;
+    b.title = e.etat === 'cours' && dernier ? `Voir le détail — ${dernier}` : 'Voir le détail';
+    b.textContent = '';
+    if (e.etat === 'cours') b.append(Object.assign(document.createElement('span'), { className: 'spin' }));
+    b.append(Object.assign(document.createElement('span'), { className: 'maj-txt', textContent: e.etat === 'cours' ? 'Installation…' : e.etat === 'fini' ? 'Terminé' : 'Échec' }));
+  });
+}
+function detailMaj(id) {
+  const e = majSuivi.get(id);
+  if (!e) return;
+  const m = modal({ title: `Mise à jour de ${e.nom}`, sub: e.sub, body: html`<div class="term" id="majSteps"></div>`, actions: [{ label: 'Fermer' }], onClose: () => { e.ouvert = null; } });
   const box = $('#majSteps', m.el);
-  const peindre = () => { poser(box, etapes(lignes)); box.scrollTop = box.scrollHeight; };
-  const suivre = ev => { if (ev.instanceId === id) { lignes.push(ev); peindre(); } };
+  e.ouvert = () => { poser(box, e.lignes.length ? etapes(e.lignes) : [html`<div>Démarrage…</div>`]); box.scrollTop = box.scrollHeight; };
+  e.ouvert();
+}
+// Le bouton d'un service : démarre la mise à jour, ou ouvre le détail si elle est déjà en route.
+function actionMaj(id) {
+  if (majSuivi.has(id)) return detailMaj(id);
+  mettreAJour(id);
+}
+async function mettreAJour(id) {
+  if (majSuivi.has(id)) return;
+  const i = await GET(`/api/instances/${encodeURIComponent(id)}`);
+  const e = { lignes: [], etat: 'cours', ouvert: null, nom: i.name, sub: `${i.ext.name} ${i.version} → ${i.remplacePar ? `${i.remplacePar.name} ` : ''}${i.miseAJour || i.version}` };
+  majSuivi.set(id, e);
+  peindreMaj(id);
+  const suivre = ev => { if (ev.instanceId === id) { e.lignes.push(ev); peindreMaj(id); e.ouvert?.(); } };
   app.on('install', suivre);
   try {
-    await (btn ? pulse(btn, () => POST(`/api/instances/${encodeURIComponent(id)}/update`, {})) : POST(`/api/instances/${encodeURIComponent(id)}/update`, {}));
-    if (i.mode !== 'compose') { lignes.push({ step: 'Manifeste repris', state: 'ok' }); peindre(); }
+    await POST(`/api/instances/${encodeURIComponent(id)}/update`, {});
+    if (i.mode !== 'compose') e.lignes.push({ step: 'Manifeste repris', state: 'ok' });
+    e.etat = 'fini';
     toast(`${i.name} est à jour`);
-  } catch (e) { lignes.push({ step: e.message, state: 'error' }); peindre(); }
-  finally { listeners.get('install')?.delete(suivre); refreshCounts(); annoncerMisesAJour().catch(() => {}); }
+  } catch (err) { e.lignes.push({ step: err.message, state: 'error' }); e.etat = 'echec'; }
+  finally {
+    listeners.get('install')?.delete(suivre);
+    peindreMaj(id); e.ouvert?.();
+    refreshCounts(); annoncerMisesAJour().catch(() => {});
+    setTimeout(() => { majSuivi.delete(id); peindreMaj(id); REVUE_MAJ?.(); }, e.etat === 'fini' ? 2500 : 6000);
+  }
 }
 
 /* Tout mettre à jour : les services passent l'un après l'autre (deux piles
@@ -934,7 +980,7 @@ async function instanceDialog(id) {
     ],
     onOpen: (me, fermer) => {
       if ($('#iCfg', me)) bindDynamic($('#iCfg', me), i.id, 'config', null);
-      if ($('#majNow', me)) $('#majNow', me).onclick = () => { fermer(); mettreAJour(i.id); };
+      if ($("#majNow", me)) $("#majNow", me).onclick = () => { fermer(); mettreAJour(i.id); };
       $('#check', me).onclick = () => pulse($('#check', me), async () => {
         const r = await POST(`${base}/check`);
         if (!r.ok) throw new Error(`Injoignable : ${r.error}`);
@@ -1814,7 +1860,7 @@ async function viewJournal(el, t) {
 // les services concernés. Un service ne se voit offrir que les gammes que son
 // socle connaît ; les autres lui arriveraient en SOMA.
 const NOM_GAMME = { soma: 'SOMA', console: 'Console', exploitation: 'Exploitation', lavande: 'Lavande', studio: 'Studio' };
-const apercuGamme = g => html`<span class="apercu" data-g=${g} aria-hidden="true">${['clair', 'sombre'].map(v => html`<span class=${`ecran ${v}`}><i class="rail"></i><i class="barre"></i><i class="ligne"></i><i class="ligne courte"></i><i class="bouton"></i></span>`)}</span>`;
+const apercuGamme = g => html`<span class="apercu" data-g=${g} aria-hidden="true">${['clair', 'sombre'].map(v => html`<span class=${`ecran ${v}`}><i class="ap-rail"></i><i class="ap-barre"></i><i class="ap-ligne"></i><i class="ap-ligne ap-courte"></i><i class="ap-bouton"></i></span>`)}</span>`;
 let ongletTheme = null;
 async function viewTheme(el, t) {
   let th = await GET('/api/theme');
