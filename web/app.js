@@ -175,6 +175,8 @@ async function boot() {
   if (session.role === 'admin') {
     POST('/api/catalog/refresh', { auto: true }).then(annoncerMisesAJour).catch(() => {});
     GET('/api/hub/maj').then(recevoirMajHub).catch(() => {});
+    lireFailles().catch(() => {});
+    es.addEventListener('failles', () => lireFailles().catch(() => {}));
     es.addEventListener('hub.maj', m => recevoirMajHub(JSON.parse(m.data).etat));
     if (!updateLink) proposerIa().catch(() => {});
     let timer;
@@ -246,6 +248,45 @@ let availableUpdates = [];
    même bouton, l'identifiant « hub ». `majHub` est le dernier état reçu. */
 let majHub = null;
 const hubAMettreAJour = () => ((majHub?.disponible || majSuivi.has('hub')) && majHub.derniere ? [{ id: 'hub', name: 'Hub', miseAJour: majHub.derniere }] : []);
+/* Les failles connues (server/failles.js) : celles du Hub, et celles de chaque service par identifiant. */
+let failles = { url: '', hub: [], services: {} };
+const flawLabels = {
+  en: ['Security flaw in this version of the Hub', 'Our teams are working on it.', 'Fixed in the available update.', 'Later'],
+  fr: ['Faille de sécurité dans cette version du Hub', 'Nos équipes travaillent dessus.', 'Corrigée dans la mise à jour disponible.', 'Plus tard'],
+  es: ['Fallo de seguridad en esta versión del Hub', 'Nuestros equipos están trabajando en ello.', 'Corregido en la actualización disponible.', 'Más tarde'],
+  de: ['Sicherheitslücke in dieser Version des Hubs', 'Unsere Teams arbeiten daran.', 'Im verfügbaren Update behoben.', 'Später'],
+  pt: ['Falha de segurança nesta versão do Hub', 'As nossas equipas estão a trabalhar nisso.', 'Corrigida na atualização disponível.', 'Mais tarde'],
+  it: ['Falla di sicurezza in questa versione dell’Hub', 'I nostri team ci stanno lavorando.', 'Corretta nell’aggiornamento disponibile.', 'Più tardi'],
+};
+const GRAVITE_FAILLE = { critical: 'critique', high: 'haute', medium: 'moyenne', low: 'faible' };
+const nomsFailles = (l, n = 2) => l.slice(0, n).map(a => a.id).join(', ') + (l.length > n ? ` +${l.length - n}` : '');
+const suiviFailles = l => (l.every(a => a.fixed) ? 'Corrigée dans la mise à jour disponible.' : 'Nos équipes travaillent dessus.');
+function bandeauFailles(l) {
+  return html`<div class="maj-bandeau faille"><span class="itile cache-s">${I('shield', 16)}</span><div class="grow"><b>${l.length > 1 ? `${l.length} failles de sécurité` : 'Faille de sécurité'} dans cette version</b>
+    <span class="mini">${suiviFailles(l)}</span>
+    <ul class="faille-liste">${l.map(a => html`<li><b class="mono">${a.id}</b> ${GRAVITE_FAILLE[a.severity]}${a.score === null ? '' : ` · ${a.score}`}</li>`)}</ul></div></div>`;
+}
+function drawHubFlaws() {
+  const bar = $('#hubFlaws');
+  if (!bar || session.role !== 'admin') return;
+  const l = failles.hub, cle = 'hub:later:' + session.user + ':hub-flaws', etat = JSON.stringify(l.map(a => [a.id, a.fixed]));
+  let vu = postponed.get(cle);
+  try { vu = localStorage.getItem(cle) ?? vu; } catch { /* memory only */ }
+  bar.hidden = !l.length || vu === etat;
+  if (bar.hidden) return;
+  const [title, working, fixed, later] = flawLabels[document.documentElement.lang.split('-')[0]] || flawLabels.en;
+  poser(bar, html`<div class="up-info"><b>${title}</b> <span>${nomsFailles(l)}</span> ${l.every(a => a.fixed) ? fixed : working}</div><div class="up-actions"><button type="button" class="btn sm flat" id="laterFlaws">${later}</button></div>`);
+  $('#laterFlaws', bar).onclick = () => {
+    postponed.set(cle, etat);
+    try { localStorage.setItem(cle, etat); } catch { /* memory only */ }
+    drawHubFlaws();
+  };
+}
+async function lireFailles() {
+  failles = await GET('/api/failles');
+  drawHubFlaws(); peindreCarteMaj();
+  if (S.page === 'ext' && $('#page')) viewExt($('#page'), navToken).catch(() => {});
+}
 const noticeKey = i => 'hub:later:' + session.user + ':' + i.id;
 const noticeVersion = i => JSON.stringify([i.miseAJour, i.imageNeuve, i.remplacePar?.id]);
 function drawUpdates() {
@@ -297,6 +338,7 @@ function peindreCarteMaj() {
     <div class="setrow"><span class="itile">${logoMarque(16)}</span>
       <div class="grow"><b>Hub</b><small>${m ? `${m.version}${dispo ? ` → ${m.derniere}` : ''} · ${etat}` : 'Lecture…'}</small></div>
       <div class="r">${dispo ? html`<button type="button" class="btn solid sm" data-maj="hub">${I('refresh', 14)}Mettre à jour</button>` : m?.verifieLe && !m.erreur ? html`<span class="tag"><span class="d"></span>à jour</span>` : ''}</div>
+      ${failles.hub.length ? html`<div class="maj-large">${bandeauFailles(failles.hub)}</div>` : ''}
       ${m?.erreur ? html`<div class="errbox maj-large">La recherche de nouvelle version a échoué : ${m.erreur}</div>` : ''}
       ${r && !r.ok && dispo && !suivi ? html`<div class="errbox maj-large">La mise à jour vers ${r.vers} n’a pas abouti (${when(r.date)}) : ${r.message}. Le Hub tourne toujours en ${m.version}.</div>` : ''}
       ${dispo && m.notes.length ? html`<div class="maj-large maj-notes"><b>Nouveautés de la version ${m.derniere}</b><ul>${m.notes.map(x => html`<li>${x}</li>`)}</ul></div>` : ''}
@@ -396,6 +438,7 @@ function shell() {
     </nav>
     <div class="voile-rail"></div>
     <div class="main">
+      <div class="service-update faille" id="hubFlaws" role="status" hidden></div>
       <div class="service-update" id="serviceUpdates" role="status" hidden></div>
       <header class="top"><button class="ghost menu" type="button" aria-label="Menu">${icone('menu')}</button><span class="st-fil" id="stFil"></span><div class="grow"></div>
         <div class="topright" id="topright"><button class="ghost" type="button" id="logout" aria-label="Se déconnecter" title="Se déconnecter">${I('power')}</button><span class="who" title=${session.user}>${session.user.slice(0, 2).toUpperCase()}</span></div></header>
@@ -731,7 +774,7 @@ async function viewExt(el, t) {
   } else if (S.extTab === 'installed') {
     const ligne = i => html`<div class="flowrow svc" data-inst=${i.id} tabindex="0" role="button">
         ${tuileExt(i.extId, i.ext.icon, i.miseAJour || i.version, i.status === 'online' ? 'key' : '')}
-        <div class="svc-t"><strong>${i.name}</strong><div class="chain une-ligne">${i.ext.name} ${i.version}${adresseService(i) ? html` <span class="ar">·</span> <span class="tronque" title=${adresseService(i)}>${adresseService(i)}</span>` : ''}</div>${precision(i) ? html`<div class="svc-detail" title=${precision(i)}>${precision(i)}</div>` : ''}</div>
+        <div class="svc-t"><strong>${i.name}</strong><div class="chain une-ligne">${i.ext.name} ${i.version}${adresseService(i) ? html` <span class="ar">·</span> <span class="tronque" title=${adresseService(i)}>${adresseService(i)}</span>` : ''}</div>${precision(i) ? html`<div class="svc-detail" title=${precision(i)}>${precision(i)}</div>` : ''}${failles.services[i.id] ? html`<div class="svc-faille">${I('shield', 13)}<span><b>${nomsFailles(failles.services[i.id])}</b> ${suiviFailles(failles.services[i.id])}</span></div>` : ''}</div>
         <div class="fin">
           ${(i.open || []).slice(0, 1).map(urlOuverture).filter(u => /^https?:/.test(u)).map(u => html`<a class="btn sm cache-s" href=${u} target="_blank" rel="noopener" data-lien-externe>${I('globe', 14)}Ouvrir</a>`)}
           ${i.miseAJour ? html`<button class="btn solid sm" data-maj=${i.id} title="Version ${i.version} en place">${I('refresh', 13)}<span class="cache-s">Mettre à jour · </span>${i.remplacePar ? `${i.remplacePar.name} ` : ''}${i.miseAJour}</button>` : ''}
@@ -1081,6 +1124,7 @@ async function instanceDialog(id) {
   modal({
     wide: true, title: i.name, sub: `${m.name} ${i.version} · ${i.mode === 'remote' ? 'distant' : 'installé ici'}${adresseService(i) ? ` · ${adresseService(i)}` : ''}`,
     body: html`
+      ${admin && failles.services[i.id] ? bandeauFailles(failles.services[i.id]) : ''}
       ${admin && i.miseAJour ? html`<div class="maj-bandeau"><span class="itile key cache-s">${I('refresh', 16)}</span><div class="grow"><b>${i.imageNeuve ? 'Nouvelle image construite sur la machine' : i.remplacePar ? `${i.ext.name} devient ${i.remplacePar.name} ${i.miseAJour}` : `Version ${i.miseAJour} disponible`}</b><span class="mini">${i.imageNeuve ? 'Même version, code plus récent : elle n’a pas encore remplacé celle qui tourne. ' : `En place : ${i.version}. `}${i.remplacePar && i.mode === 'compose' ? 'Même service sous son nouveau nom : réglages, données et adresses publiées suivent ; l’ancien volume reste intact, et tout revient comme avant si le nouveau ne démarre pas.' : i.mode === 'compose' ? 'Le Hub reprend le manifeste, retélécharge les images et relance la pile — les volumes et les données restent.' : 'Service distant : le Hub reprend le nouveau manifeste ; le service se met à jour sur sa machine.'}</span></div><button class="btn solid sm" id="majNow">${I('refresh', 13)}Mettre à jour</button></div>` : ''}
       <div class="svc-tete"><div class="row">${statusTag(i.status)}<span class="mini">${precision(i)}</span></div><div class="svc-act"><button class="btn sm" id="check">${I('refresh', 13)}Vérifier</button>${admin ? html`<button class="btn sm" id="syncMan" title="Reprendre le manifeste publié dans le catalogue">${I('export', 13)}Manifeste</button>` : ''}${admin && i.mode === 'compose' ? html`<button class="btn sm" id="redeploy" title="Reprendre le manifeste, re-rendre le Compose et relancer la pile. Les volumes ne sont pas touchés.">${I('refresh', 13)}Redéployer</button><button class="btn sm" id="logs">${I('logs', 13)}Journaux</button>` : ''}${admin && m.install.remote?.supported ? html`<button class="btn sm" id="autreMachine" title="Le même service, sur une autre machine : une seconde instance, avec ses propres réglages.">${I('globe', 13)}Autre machine</button>` : ''}</div></div>
       ${i.mode === 'remote' ? html`<div class="fl"><label for="iUrl">Adresse</label><input class="field mono" id="iUrl" value=${i.url}></div>` : ''}
@@ -2196,12 +2240,14 @@ function carteBots(b) {
     </div>
   </div>`;
 }
+const etatFlux = f => (!f.url ? 'Aucun flux.' : f.erreur ? `Lecture impossible : ${f.erreur}` : f.luLe ? `${f.nombre} faille${f.nombre > 1 ? 's' : ''} annoncée${f.nombre > 1 ? 's' : ''}, lu ${when(f.luLe)}.${f.ignorees ? ` ${f.ignorees} ligne(s) ignorée(s), mal formées.` : ''}` : 'Pas encore lu.');
 async function viewSettings(el, t) {
   const [ai, vars, expo, jt, dest, cp, mel, alr] = await Promise.all([GET('/api/ai'), GET('/api/variables'), GET('/api/exposition'), GET('/api/jetons').catch(() => ({ jetons: [] })),
     session.role === 'admin' ? GET('/api/destinations') : null, session.role === 'admin' ? GET('/api/coupure') : null, session.role === 'admin' ? GET('/api/courriel') : null,
     session.role === 'admin' ? GET('/api/alertes').catch(() => null) : null]);
   const bia = session.role === 'admin' ? await GET('/api/bots-ia').catch(() => null) : null;
   const sup = session.role === 'admin' ? await GET('/api/support').catch(() => null) : null;
+  const flx = session.role === 'admin' ? await GET('/api/failles').catch(() => null) : null;
   if (!alive(t)) return;
   const roleLbl = { config: 'assistant', workflows: 'workflows', embeddings: 'embeddings' };
   const AUTONOMIES = [['conseil', 'Conseil', 'L’assistant propose, tu fais toi-même.'], ['validation', 'Validation (recommandé)', 'Chaque plan attend ton clic.'], ['autonome', 'Autonome', 'Il fait seul ce qui se défait : créer, corriger, activer, tester, t’écrire sur tes canaux. Supprimer, installer, régler un service, et tout workflow qui envoie des données ailleurs attendent ton accord.']];
@@ -2252,6 +2298,16 @@ async function viewSettings(el, t) {
         <input class="field mono" id="supUrl" type="url" value=${sup.url} placeholder="https://support.exemple.org" autocomplete="off" spellcheck="false">
         <div class="help">En https://, sans « ? ». Vide : aucun lien.</div></div>
       <div class="row"><button class="btn solid sm" id="supSave">Enregistrer</button><span class="mini" id="supRes"></span></div>
+    </div>
+  </div>` : ''}
+  ${flx ? html`<div class="card">
+    <div class="sec"><span class="itile key">${I('shield')}</span><div class="grow"><h2>Failles des services</h2>
+      <p>Le flux qui annonce les failles trouvées dans les services et dans le Hub. Dès qu’une faille touche une version installée ici, le service concerné l’affiche à ses administrateurs, correctif prêt ou non.</p></div></div>
+    <div class="pad">
+      <div class="fl"><label for="flxUrl">Adresse du flux</label>
+        <input class="field mono" id="flxUrl" type="url" value=${flx.url} placeholder="https://security.example.org/advisories.json" autocomplete="off" spellcheck="false">
+        <div class="help">Un fichier JSON en https://, relu toutes les cinq minutes. Vide : aucune annonce.</div></div>
+      <div class="row"><button class="btn solid sm" id="flxSave">Enregistrer</button><span class="mini" id="flxRes">${etatFlux(flx)}</span></div>
     </div>
   </div>` : ''}
   ${cp ? html`<div class="card">
@@ -2340,6 +2396,11 @@ async function viewSettings(el, t) {
   if (sup) $('#supSave', el).onclick = e => pulse(e.currentTarget, async () => {
     const r = await PUT('/api/support', { url: $('#supUrl', el).value.trim() });
     $('#supRes', el).textContent = r.url ? 'Enregistré. Redéploie un service pour qu’il reprenne le lien.' : 'Enregistré : aucun lien.';
+  }).catch(fail);
+  if (flx) $('#flxSave', el).onclick = e => pulse(e.currentTarget, async () => {
+    const r = await PUT('/api/failles', { url: $('#flxUrl', el).value.trim() });
+    $('#flxRes', el).textContent = etatFlux(r);
+    await lireFailles();
   }).catch(fail);
   $('#versIA', el).onclick = () => navigate('ia');
   $('#addJeton', el).onclick = () => modal({

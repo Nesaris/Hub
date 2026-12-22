@@ -18,7 +18,7 @@ export function hubOrigin({ connexions, config, tls, env }) {
 // Use the existing authenticated channel only for local, opted-in services.
 // A failed delivery never blocks the catalogue, and notices expire on their own.
 export function serviceUpdates(options) {
-  const { runtime, services } = options;
+  const { runtime, services, failles } = options;
   const sent = new Set();
   let running = false;
   return async function publishNotices() {
@@ -34,17 +34,21 @@ export function serviceUpdates(options) {
         const version = services.versionDisponible(i);
         const image = !version && !!services.imagesNeuves?.has(i.id);
         const available = !!version || image;
-        if (!available && !sent.has(i.id)) return;
+        // Flaws only go to a service that knows how to show them.
+        const advisories = i.manifest.capabilities.accepts.includes('hub.advisories') ? failles?.pourInstance(i, version) || [] : [];
+        const notice = available || advisories.length > 0;
+        if (!notice && !sent.has(i.id)) return;
         const accounts = i.manifest.accounts;
         const path = accounts?.list?.path === '/api/compte/hub/comptes' ? '/api/compte/hub/update'
           : i.ext_id === 'muxai' ? '/api/hub/update' : i.ext_id === 'vox' ? '/v1/hub/update' : null;
         const tokenKey = i.ext_id === 'vox' ? i.manifest.api?.auth?.localToken : accounts?.tokenKey;
         if (!path || !tokenKey || !i.config[tokenKey]) return;
-        const body = available ? { hub, instance: i.id, version: version || i.version, image,
-          replacement: services.remplacePar(i)?.name || '' } : { clear: true };
+        const body = notice ? { hub, instance: i.id,
+          ...(available ? { version: version || i.version, image, replacement: services.remplacePar(i)?.name || '' } : {}),
+          ...(advisories.length ? { advisories } : {}) } : { clear: true };
         try {
           await runtime.request(i, { method: 'POST', path, body }, { tokenKey, brut: true, timeout: 5000 });
-          if (available) sent.add(i.id);
+          if (notice) sent.add(i.id);
           else sent.delete(i.id);
         } catch (e) {
           log.warn('updates', i.name, e.upstreamStatus || 'unreachable');

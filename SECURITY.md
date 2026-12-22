@@ -672,3 +672,11 @@ What the assistant proposes now opens the page and the field concerned, everywhe
 - The page and the field come from a closed table in `web/pilot.js`. A plan, the words of a request or the name of a service only choose an entry of that table; none of them is ever used as a CSS selector, an address or markup. Names are compared with those the page already shows.
 - The cursor never clicks in a page and fills no field: approving a plan stays the only way to change something.
 - Tests check that every route the assistant may call leads to a page, that every field of the table exists in the interface, and that malformed bodies or names taken from the object prototype lead nowhere.
+
+## 0.41.0 · Security flaw notices
+
+The Hub can read a feed of known flaws from one address chosen by an administrator. Setting it asks for a fresh identity check and is written to the audit log. The call goes through the existing outbound guard (https for public addresses, internal ones only if listed), carries no identifier, no credential and no list of what is installed, and is bounded to 512 KB and 15 seconds, every five minutes. No address is set by default.
+
+The feed is not signed: it is trusted because of its address and TLS. Every field is checked against a strict format, a line that does not fit is skipped and counted, at most 500 lines are kept, and everything is displayed as text. The feed cannot start anything: no update, no install, no link comes from it. An unreachable or invalid feed keeps the last known list and shows the error in Settings, so an outage never makes a flaw disappear.
+
+An unfixed flaw is sensitive: the two routes, the live event and the screens are for administrators only, and the flaws are not part of what other accounts can read about a service. The Hub sends a service only its own flaws, over the existing notice channel, and only if its manifest accepts `hub.advisories`. The content security policy is unchanged.

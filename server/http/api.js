@@ -65,7 +65,7 @@ export function registerRoutes(routeur, h) {
 
   // Les lignes du journal ne partent qu'aux administrateurs, comme /api/audit.
   // Les échanges avec l'assistant ne partent qu'au compte qui les a.
-  r.get('/api/events', ctx => sse(ctx, bus, ['install', 'instance', 'workflow', 'execution', 'execution.node', 'probe', 'approval', 'catalog', 'agent.token', 'agent.ecoute', ...(ctx.compte?.role === 'admin' ? ['audit', 'hub.maj'] : [])], { vivante: ctx.vivante, pour: d => d?.compte === undefined || d.compte === ctx.compte?.id }), { stream: true });
+  r.get('/api/events', ctx => sse(ctx, bus, ['install', 'instance', 'workflow', 'execution', 'execution.node', 'probe', 'approval', 'catalog', 'agent.token', 'agent.ecoute', ...(ctx.compte?.role === 'admin' ? ['audit', 'hub.maj', 'failles'] : [])], { vivante: ctx.vivante, pour: d => d?.compte === undefined || d.compte === ctx.compte?.id }), { stream: true });
 
   // Vue d'ensemble
   r.get('/api/overview', async ctx => {
@@ -301,6 +301,14 @@ export function registerRoutes(routeur, h) {
     if (h.socle?.portail) h.socle.portail.support = r.url || null;
     return r;
   }, { role: 'admin', renfort: true });
+  // Les failles des services (server/failles.js) : l'adresse du flux, et sa dernière lecture.
+  const vueFailles = () => {
+    const { version, derniere } = h.majHub.etat();
+    const parService = services.list().map(i => [i.id, h.failles.pourInstance(i, services.versionDisponible(i))]);
+    return { ...h.failles.vue(), hub: h.failles.pour('hub', version, derniere), services: Object.fromEntries(parService.filter(([, l]) => l.length)) };
+  };
+  r.get('/api/failles', vueFailles, { role: 'admin' });
+  r.put('/api/failles', async ctx => { await h.failles.poser(ctx.body.url, ctx.user); return vueFailles(); }, { role: 'admin', renfort: true });
   r.get('/api/theme', vueTheme);
   r.put('/api/theme', ctx => {
     const { mode, commun, parService, disposition, dispositionParService } = ctx.body;

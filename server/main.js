@@ -15,6 +15,7 @@ import { Adaptation } from './adaptation.js';
 import { Services } from './services.js';
 import { Runtime } from './runtime.js';
 import { serviceUpdates } from './service-updates.js';
+import { Failles } from './failles.js';
 import { Capabilities } from './capabilities.js';
 import { WorkflowStore } from './workflows/store.js';
 import { Engine } from './workflows/engine.js';
@@ -186,7 +187,8 @@ export async function buildHub({ dbFile = path.join(config.dataDir, 'hub.db'), d
   const alertes = new Alertes({ db, bus, audit, services, ai, agent });
   agent.surRappel = cq => (String(cq?.data || '').startsWith('ia:') ? hub.bots.rappel(cq) : alertes.rappel(cq));
   const majHub = new MajHub({ db, bus, audit, config });
-  const hub = { majHub, db, bus, vault, audit, socle, jetons, registry, adaptation, destinations, services, runtime, store, capabilities, ai, engine, triggers, probes, mesures, agent, accounts, connexions, secrets, memoire, logos, voix, cerveau, journal, alertes, liens };
+  const failles = new Failles({ db, bus, audit });
+  const hub = { majHub, failles, db, bus, vault, audit, socle, jetons, registry, adaptation, destinations, services, runtime, store, capabilities, ai, engine, triggers, probes, mesures, agent, accounts, connexions, secrets, memoire, logos, voix, cerveau, journal, alertes, liens };
   const router = new Router();
   registerRoutes(router, hub);
   hub.router = router;
@@ -239,13 +241,15 @@ export async function buildHub({ dbFile = path.join(config.dataDir, 'hub.db'), d
     // Pannes, retours, mises à jour et workflows en échec : racontés à SYNAPSE.
     timers.push(journal.demarrer());
     timers.push(majHub.demarrer());
+    timers.push(failles.demarrer());
     alertes.demarrer();
     bots.demarrer();
     const signaler = domaine => e => log.warn(domaine, e.message);
-    const notifyUpdates = serviceUpdates({ services, runtime, connexions, config, env, tls });
+    const notifyUpdates = serviceUpdates({ services, failles, runtime, connexions, config, env, tls });
     const onCatalog = () => notifyUpdates().catch(signaler('updates'));
     every(60000, notifyUpdates);
     bus.on('catalog', onCatalog);
+    bus.on('failles', onCatalog);
     onCatalog();
     setTimeout(() => cerveau.publier().catch(signaler('cerveau')), 20000).unref();
     setTimeout(() => voix.synchroniserLien().catch(e => log.warn('voix', e.message)), 25000).unref();
