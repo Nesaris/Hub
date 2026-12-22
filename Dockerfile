@@ -6,16 +6,19 @@ ARG NODE_IMAGE=node:24.24.0-alpine@sha256:deb5d6677935319519001805859a80efb24b45
 # Go, pour construire le plugin compose (étape « compose » plus bas).
 ARG GO_IMAGE=golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa
 
+# Base commune : paquets du système à jour, et pas de npm, npx, corepack ni
+# yarn : aucun de ces conteneurs n'a de dépendance npm, ils n'ont rien à faire
+# dans l'image (npm embarque ses propres dépendances, et leurs failles).
+FROM ${NODE_IMAGE} AS base
+RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
+
 # Renouvellement du certificat HTTPS local (conteneur hub-certificat) : openssl
 # seul, hors de l'image du Hub, qui n'en a pas besoin.
-FROM ${NODE_IMAGE} AS certificat
+FROM base AS certificat
 RUN apk add --no-cache openssl
 
 # Compteurs de la machine (conteneur hub-mesure) : sh et /proc, rien d'autre.
-FROM ${NODE_IMAGE} AS mesure
-# Paquets du système à jour, et pas de npm, npx, corepack ni yarn : le service
-# n'a aucune dépendance npm, ils n'ont rien à faire dans l'image.
-RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
+FROM base AS mesure
 RUN addgroup -S -g 1001 hub && adduser -S -G hub -u 1001 hub \
  && mkdir -p /run/mesure && chown hub:hub /run/mesure
 COPY outils/mesure-hote.sh /opt/mesure-hote.sh
@@ -38,11 +41,7 @@ RUN apk add --no-cache git \
  && go build -trimpath -ldflags "-s -w -X github.com/docker/compose/v5/internal.Version=${COMPOSE_VERSION}" -o /out/docker-compose ./cmd \
  && /out/docker-compose version
 
-FROM ${NODE_IMAGE} AS hub
-# Paquets du système à jour, et pas de npm, npx, corepack ni yarn : le service
-# n'a aucune dépendance npm, ils n'ont rien à faire dans l'image.
-RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
-
+FROM base AS hub
 # CLI docker + plugin compose : le Hub pilote Docker par le proxy de socket
 # (DOCKER_HOST), jamais par le socket lui-même. Même utilisateur qu'avant
 # (1001) : le volume de données existant reste lisible.
@@ -78,14 +77,16 @@ CMD ["node", "--disable-warning=ExperimentalWarning", "server/entree.js"]
 # Outils d'abonnement (conteneur hub-outils-ia) : Claude Code et Codex,
 # lancés par le pont (outils-ia/pont.mjs) avec le compte connecté une fois
 # dans le conteneur. Les versions suivent npm : ces outils changent souvent.
+# npm ne sert qu'à les installer : il est retiré dans la même couche.
 # Après l'étape du Hub : le constructeur classique (mise à jour depuis
 # l'interface, server/maj-hub.js) construit toutes les étapes qui précèdent
 # sa cible, et le Hub n'a pas besoin de celle-ci.
 FROM ${NODE_IMAGE} AS outils-ia
-RUN apk add --no-cache git ripgrep util-linux-misc \
+RUN apk upgrade --no-cache && apk add --no-cache git ripgrep util-linux-misc \
  && npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code @openai/codex \
- && claude --version && codex --version \
  && npm cache clean --force \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+ && claude --version && codex --version \
  && addgroup -S -g 1002 outil && adduser -S -G outil -u 1002 -h /home/outil outil \
  && mkdir -p /home/outil && chown outil:outil /home/outil
 COPY --chown=outil:outil outils-ia/pont.mjs /opt/pont.mjs
@@ -95,3 +96,7 @@ WORKDIR /home/outil
 VOLUME ["/home/outil"]
 EXPOSE 7110
 CMD ["node", "/opt/pont.mjs"]
+
+# Sans cible, « docker build » donne la dernière étape : que ce soit le Hub.
+# C'est l'image que le CI construit, passe au crible et décrit.
+FROM hub
