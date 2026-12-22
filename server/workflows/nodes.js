@@ -7,6 +7,7 @@ import { config } from '../config.js';
 import { formatDate } from '../manifest/template.js';
 import { HttpError, parseDuration, sleep } from '../util/common.js';
 import { destinationTcp, sortir } from '../sortie.js';
+import { hubReport } from './report.js';
 
 const F = (key, label, type = 'string', extra = {}) => ({ key, label, type, ...extra });
 const MSG = F('message', 'Message', 'expression', { default: '{{ $json | json }}' });
@@ -75,6 +76,7 @@ export const NODE_DEFS = {
   'data.text': { cat: 'data', name: 'Texte et regex', icon: 'text', sub: 'extraire avec une regex', params: [F('value', 'Texte', 'expression', { required: true }), F('pattern', 'Expression régulière', 'string', { required: true }), F('flags', 'Options', 'string', { default: 'i' })] },
   'data.date': { cat: 'data', name: 'Date et heure', icon: 'cal', sub: 'formater · décaler', params: [F('value', 'Date', 'expression', { default: '{{ $now }}' }), F('shift', 'Décalage', 'string', { default: '0m', help: 'ex. -2h, 30m' }), F('format', 'Format', 'string', { default: 'DD/MM/YYYY HH:mm' })] },
   'data.hash': { cat: 'data', name: 'Hash', icon: 'key', sub: 'sha-256 · hmac', params: [F('value', 'Texte', 'expression', { required: true }), F('algo', 'Algorithme', 'select', { options: ['sha256', 'sha1', 'md5', 'hmac-sha256'], default: 'sha256' }), F('key', 'Clé HMAC', 'secret')] },
+  'data.hub': { cat: 'data', name: 'État des services', icon: 'gauge', sub: 'bilan prêt à envoyer', params: [F('instance', 'Service', 'instance', { help: 'Vide = tous les services. Le bilan rédigé est dans {{ $json.text }}' }), F('lang', 'Langue du bilan', 'select', { options: [{ value: 'fr', label: 'Français' }, { value: 'en', label: 'English' }], default: 'fr' })] },
   'data.kv': { cat: 'data', name: 'Stockage clé-valeur', icon: 'db', sub: 'mémoire persistante', params: [F('op', 'Opération', 'select', { options: ['get', 'set', 'delete'], default: 'get' }), F('key', 'Clé', 'expression', { required: true }), F('value', 'Valeur', 'expression', { default: '{{ $json }}' })] },
 
   'net.http': { cat: 'net', name: 'Requête HTTP', icon: 'globe', sub: 'GET · POST · …', params: [F('method', 'Méthode', 'select', { options: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], default: 'GET' }), F('url', 'URL', 'expression', { required: true }), F('headers', 'En-têtes', 'json', { default: {} }), F('body', 'Corps', 'json'), F('timeout', 'Délai', 'duration', { default: '30s', advanced: true })] },
@@ -216,6 +218,7 @@ export const EXEC = {
     const out = p.algo === 'hmac-sha256' ? crypto.createHmac('sha256', String(p.key || '')).update(v).digest('hex') : crypto.createHash(p.algo || 'sha256').update(v).digest('hex');
     return { output: { hash: out } };
   },
+  'data.hub': (p, x) => ({ output: hubReport(x.engine, { instance: p.instance, lang: p.lang }) }),
   'data.kv': (p, x) => {
     const key = 'user:' + asText(p.key);
     if (p.op === 'set') { x.kv.set(key, JSON.stringify(p.value)); return { output: { key: p.key, value: p.value } }; }

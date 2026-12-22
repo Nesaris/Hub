@@ -51,6 +51,7 @@ export const FILTERS = {
   last: v => (Array.isArray(v) ? v[v.length - 1] : v),
   join: (v, s = ', ') => (Array.isArray(v) ? v.join(s) : v),
   number: v => Number(v),
+  round: (v, n = 0) => (v === '' || v == null || !Number.isFinite(Number(v)) ? v : Math.round(Number(v) * 10 ** n) / 10 ** n),
   // 5400 -> « 1 h 30 min »: seconds, in units that read the same in every language.
   duration: v => {
     const s = Math.round(Number(v)), m = Math.round(s / 60);
