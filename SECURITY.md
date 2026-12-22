@@ -659,3 +659,10 @@ Aucun contrôle ne change de statut ; aucun changement de comportement du servic
 
 - npm retiré de l’image (tar 7.5.22)
 - failles corrigées : CVE-2026-140238 (7.2), CVE-2026-140245 (7.2), CVE-2026-140250 (7.2), CVE-2026-140249 (7.2), CVE-2026-140247 (7.2), CVE-2026-140246 (7.2), CVE-2026-140248 (7.2), CVE-2026-140244 (7.2), CVE-2026-140235 (7.2), CVE-2026-140236 (7.2), CVE-2026-140239 (7.2), CVE-2026-140242 (7.1), CVE-2026-140240 (7.1), CVE-2026-140241 (7.1), CVE-2026-140118 (7.1), CVE-2026-140119 (7.1), CVE-2026-140230 (7.1), CVE-2026-140229 (7.1), CVE-2026-140234 (7.1), CVE-2026-140252 (7.1), CVE-2026-140231 (7.1), CVE-2026-140251 (7.1), CVE-2026-140237 (6.9).
+
+## Suivi du 2026-12-22 (0.40.2) : correctif de sécurité
+
+Aucun contrôle ne change de statut ; aucun changement de comportement du service.
+
+- image reconstruite, paquets du système mis à jour
+- failles corrigées : CVE-2026-124747 (7.5), CVE-2026-38754 (7.5), CVE-2026-38755 (7.5), CVE-2026-38753 (7.5), CVE-2025-60876 (6.5).
