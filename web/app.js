@@ -216,13 +216,15 @@ async function confirmerPlan(pid) {
 async function proposerIa() {
   try { if (localStorage.getItem('hub-ia-plus-tard')) return; } catch { /* stockage indisponible : on propose */ }
   const ai = await GET('/api/ai');
-  if (ai.connections.length) return;
+  if (!ai.connections.length) choisirIa();
+}
+function choisirIa(apres = null) {
   const choix = [['ollama', 'chip', 'Ollama', 'Sur cette machine ou un autre ordinateur du réseau'], ['anthropic', 'key', 'Claude', 'Clé API Anthropic'], ['openai', 'key', 'GPT', 'Clé API OpenAI'], ['gemini', 'key', 'Gemini', 'Clé API Google'], ['kimi', 'key', 'Kimi', 'Clé API Moonshot']];
   modal({
     title: 'Quelle IA ?', sub: 'L’assistant configure le Hub à ta place. Choisis une IA maintenant ou plus tard dans la page IA.',
     body: html`<div class="choix">${choix.map(([k, ic, nom, d]) => html`<button type="button" class="opt" data-k=${k}><span class="ic">${I(ic)}</span><div><b>${nom}</b><p>${d}</p></div></button>`)}</div>`,
     actions: [{ label: 'Plus tard', cls: 'flat', run: () => { try { localStorage.setItem('hub-ia-plus-tard', '1'); } catch { /* rien */ } } }],
-    onOpen: (m, fermer) => $$('[data-k]', m).forEach(b => { b.onclick = () => { fermer(); aiDialog({ kind: b.dataset.k, roles: ['config', 'workflows', 'embeddings'] }); }; }),
+    onOpen: (m, fermer) => $$('[data-k]', m).forEach(b => { b.onclick = () => { fermer(); aiDialog({ kind: b.dataset.k, roles: ['config', 'workflows', 'embeddings'] }, apres); }; }),
   });
 }
 
@@ -2670,7 +2672,7 @@ async function guideAnswer(p, index = null) {
   if (!d || document.hidden || (S.page === 'editor' && (!S.editor || S.editor.isDirty())) || document.querySelector('dialog[open], [aria-modal="true"]')) return;
   // The proposal on screen, revised: only what changes is built again.
   const target = q => { const s = graphs(q)[0]; return s && [s.tool, s.args.workflow || s.args.name].join(); };
-  if (at === build && S.page === 'draft' && S.draft && S.plan.id !== p.id && target(p) === target(S.plan)) d.from = S.draft.shown();
+  if (at === build && S.page === 'draft' && S.draft && S.plan.id !== p.id && (p.remplace === S.plan.id || target(p) === target(S.plan))) d.from = S.draft.shown();
   await guided(async signal => {
     const nav = document.querySelector(`[data-go="${d.page}"]`);
     if (!nav || nav.hidden) return;
@@ -2692,8 +2694,11 @@ async function guideAnswer(p, index = null) {
       await travel(fresh ? $('#newWf', page) : rows[0], signal, { click: true });
       return signal.aborted ? null : openPlan(p, d, signal);
     }
-    const setting = /smtp|courriel/.test(d.q) ? '#melHote' : /exposition/.test(d.q) ? '#expoMode' : /variable/.test(d.q) ? '#vKey' : '';
-    await indicate(rows[0] || (setting && $(setting, page)) || $('h1', page), signal);
+    const setting = d.page === 'secrets' ? '#secQ' : /smtp|courriel/.test(d.q) ? '#melHote' : /exposition/.test(d.q) ? '#expoMode' : /variable/.test(d.q) ? '#vKey' : /telegram/.test(d.q) || d.refs.includes('alertes') ? '#alrCanal:not([hidden])' : '';
+    // Keys & API: the account that lacks something, or the service to add.
+    const key = d.page === 'secrets' && $$('[data-edit], [data-svc]', page).find(x => d.refs.includes(x.dataset.edit || x.dataset.svc));
+    if (key) key.classList.add('hub-match');
+    await indicate(rows[0] || key || (setting && $(setting, page)) || $('h1', page), signal);
   });
 }
 async function openPlan(p, d, signal) {
@@ -2782,6 +2787,7 @@ async function renderAi() {
   }
   if (!panel.isConnected) return;
   const cfg = ai.connections.find(c => c.roles.includes('config')) || ai.connections[0];
+  const brancher = () => html`<div class="actions"><button class="btn sm" data-brancher>${I('plus', 13)}Brancher une IA</button></div>`;
   const echange = p => {
     const widgets = (p.widgets || []).map(widget);
     return html`${p.voix ? '' : html`<div class="m u">${p.autreCompte ? html`<span class="chip">un autre compte</span> ` : ''}${p.request}</div>`}<div class="m a${p.widgets?.length || p.voix ? ' large' : ''}${p.voix ? ' vocal' : ''}">${p.voix
@@ -2790,15 +2796,16 @@ async function renderAi() {
       ${p.steps.length ? html`<ol class="steps2">${p.steps.map((s, i) => planLine(s, i, p.results?.find(r => r.step === i)))}</ol>` : ''}
       ${p.status === 'proposed' ? html`<div class="actions plan-actions"><button class="btn solid sm" data-exec=${p.id} disabled=${ai.autonomy === 'conseil'}>${I('check', 13)}Valider</button><button class="btn sm" data-rej=${p.id}>Refuser</button></div>` : p.steps.length ? html`<span class="res muted">${STATUTS_PLAN[p.status] || ''}</span>` : ''}
       ${p.choix && p === hist[hist.length - 1] && !S.agentBusy ? html`<div class="choix">${p.choix.map((c, i) => html`<button class="btn sm ${c.recommande ? 'solid' : ''}" data-choix=${i} title=${c.pourquoi || ''}>${c.recommande ? I('check', 13) : ''}${c.canal}${c.recommande ? html` <small>conseillé</small>` : ''}</button>`)}</div>` : ''}
+      ${p.sansIa && !cfg && p === hist[hist.length - 1] ? brancher() : ''}
       ${(p.suggestions || []).map(g => html`<div class="propo"><span class="itile">${I('plus', 14)}</span><div class="grow"><b>${g.nom || g.name}</b><p>${g.pourquoi}</p></div><button class="btn sm" data-inst-ext=${g.extId}>Voir</button></div>`)}
       <div class="pied">${p.voix ? html`<button class="lienfin" data-rejouer=${p.id} title="Réentendre la réponse">${I('play', 11)} Réécouter</button>` : ''}${p.duree ? html`<small class="duree" title="Temps de réponse">${p.duree < 1000 ? '< 1 s' : `${Math.round(p.duree / 1000)} s`}${p.model ? ` · ${p.model}` : ''}</small>` : ''}<button class="lienfin" data-corr=${p.id} title="Dire ce qu’il fallait répondre. La prochaine question proche ramènera ta correction.">Corriger</button></div>
     </div>`;
   };
   poser(panel, html`
-    <header><span class="itile ink">${I('sparkle')}</span><div class="grow"><b>Assistant</b><small class="tronque">${cfg ? `${cfg.name} · ${ai.autonomy}` : 'aucune IA configurée'}</small></div><button class="ghost" id="aiVoixBtn" title="Parler à l’assistant — il répond à voix haute (service VOX)" aria-label="Mode vocal">${I('mic', 14)}</button><button class="ghost" id="aiNew" title="Nouvelle conversation — repart à vide, sans envoyer les échanges précédents au modèle" aria-label="Nouvelle conversation">${I('plus', 14)}</button><button class="ghost ${S.page === 'secrets' ? 'on' : ''}" id="aiSec" title="Clés & API — jetons que l’assistant peut citer sans jamais les voir" aria-label="Clés et API">${I('key', 14)}</button><button class="ghost" id="aiClose" aria-label="Fermer">${I('x', 14)}</button></header>
+    <header><span class="itile ink">${I('sparkle')}</span><div class="grow"><b>Assistant</b><small class="tronque">${cfg ? cfg.name : 'Sans IA'} · ${ai.autonomy}</small></div><button class="ghost" id="aiVoixBtn" title="Parler à l’assistant — il répond à voix haute (service VOX)" aria-label="Mode vocal">${I('mic', 14)}</button><button class="ghost" id="aiNew" title="Nouvelle conversation — repart à vide, sans envoyer les échanges précédents au modèle" aria-label="Nouvelle conversation">${I('plus', 14)}</button><button class="ghost ${S.page === 'secrets' ? 'on' : ''}" id="aiSec" title="Clés & API — jetons que l’assistant peut citer sans jamais les voir" aria-label="Clés et API">${I('key', 14)}</button><button class="ghost" id="aiClose" aria-label="Fermer">${I('x', 14)}</button></header>
     <div class="msgs" id="msgs">
-      ${!cfg ? html`<div class="m a">Ajoute d’abord une IA dans Réglages (Ollama sur une autre machine, ou une clé API).</div>` : ''}
-      ${hist.length ? hist.map(echange) : html`<div class="m a">Dis-moi ce que tu veux : installer ou connecter un service, relier des services, créer un workflow, comprendre un problème. Rien ne change sans ta validation.</div>`}
+      ${hist.length ? hist.map(echange) : cfg ? html`<div class="m a">Dis-moi ce que tu veux : installer ou connecter un service, relier des services, créer un workflow, comprendre un problème. Rien ne change sans ta validation.</div>`
+        : html`<div class="m a">${rendu('Même sans IA, je construis tes automatisations (« préviens-moi quand un service ne répond plus »), je lance les actions de tes services et je te dis comment ils vont. Rien ne change sans ta validation.\n\nPour me parler librement, branche une IA : une locale, une clé d’API ou un abonnement.')}${brancher()}</div>`}
       ${S.agentAsk ? html`<div class="m u">${S.agentAsk}</div>` : ''}
       ${S.agentErr ? html`<div class="m a"><span class="err">${S.agentErr}</span></div>` : ''}
       ${S.agentBusy ? html`<div class="m a" id="aiLive">${S.agentLive ? S.agentLive : html`<span class="typing"><span></span><span></span><span></span></span>`}</div><div class="m a muted etapes" id="aiEtapes">${noteEtapes()}</div>` : ''}
@@ -2806,10 +2813,10 @@ async function renderAi() {
         <div class="row avec-marge"><button class="btn solid sm" data-inst-ext=${cerveau.extId}>${I('plus', 13)}Installer ${cerveau.nom}</button><button class="btn sm" id="cvTard">Plus tard</button><button class="btn sm" id="cvJamais">Ne plus proposer</button></div></div></div>` : ''}
     </div>
     <div class="ecoute" id="aiEcoute" hidden></div>
-    <div class="sugg">${(S.agentBusy || !cfg) ? '' : SUGG.map((s, i) => html`<button data-sugg=${i}>${I('sparkle', 13)}<span>${s}</span></button>`)}</div>
-    <form id="aiForm"><input id="aiIn" placeholder=${cfg ? 'Demande quelque chose…' : 'Ajoute une IA dans Réglages pour écrire'} autocomplete="off" disabled=${!cfg || !!S.agentBusy} aria-label="Demande à l’assistant">${S.agentBusy
+    <div class="sugg">${S.agentBusy ? '' : SUGG.map((s, i) => html`<button data-sugg=${i}>${I('sparkle', 13)}<span>${s}</span></button>`)}</div>
+    <form id="aiForm"><input id="aiIn" placeholder="Demande quelque chose…" autocomplete="off" disabled=${!!S.agentBusy} aria-label="Demande à l’assistant">${S.agentBusy
       ? html`<button class="btn sm" type="button" id="aiStop" aria-label="Arrêter">${I('x', 14)}Arrêter</button>`
-      : html`<button class="btn solid sm" aria-label="Envoyer" disabled=${!cfg}>${I('arrow', 14)}</button>`}</form>`);
+      : html`<button class="btn solid sm" aria-label="Envoyer">${I('arrow', 14)}</button>`}</form>`);
   const live = element(html`<button type="button" class="btn sm" aria-pressed=${String(direct())}>${direct() ? 'En direct' : 'Arrière-plan'}</button>`);
   live.onclick = () => {
     const on = !direct();
@@ -2844,7 +2851,7 @@ async function renderAi() {
     renderAi();
   }).catch(fail);
   const ask = async text => {
-    if (!cfg || !text.trim() || S.agentBusy) return;
+    if (!text.trim() || S.agentBusy) return;
     /* Le même texte deux fois en trois secondes : un double envoi (Entrée +
        validation de la correction automatique), pas une deuxième question. */
     const t0 = Date.now();
@@ -2897,6 +2904,7 @@ async function renderAi() {
     } catch (e) { fail(e); }
   }; });
   $$('[data-sugg]', panel).forEach(b => { b.onclick = () => ask(SUGG[Number(b.dataset.sugg)]); });
+  $$('[data-brancher]', panel).forEach(b => { b.onclick = () => choisirIa(renderAi); });
   // Choisir un compte : la demande d'origine repart, sur ce compte.
   $$('[data-choix]', panel).forEach(b => { b.onclick = () => { const c = hist[hist.length - 1]?.choix?.[Number(b.dataset.choix)]; if (c) ask(`Sur le compte « ${c.canal} »`); }; });
   $$('[data-exec]', panel).forEach(b => { b.onclick = () => { b.disabled = true; runPlan(b.dataset.exec).catch(e => { fail(e); renderAi(); }); }; });

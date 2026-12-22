@@ -21,6 +21,13 @@ export function destinations(p, services = []) {
     if (!d) { d = { page, q, catalog, refs: [] }; out.push(d); }
     if (typeof ref === 'string' && ref && ref !== ':id') d.refs.push(norm(ref));
   }
+  /* An answer the Hub wrote itself says what it speaks of. Guessed from the
+     words of the request, « lequel j'utilise ? » would open another page. */
+  if (!p.steps?.length && (p.view !== undefined || p.choix)) {
+    const { page, ref } = p.view || {};
+    if (page === 'secrets' || pages.some(([known]) => known === page)) for (const one of [ref ?? ''].flat()) add(page, one);
+    return out;
+  }
   for (const step of p.steps || []) {
     const a = step.args || {};
     const path = String(a.action || '').match(/\/api\/([\w-]+)(?:\/([^/?\s]+))?/);

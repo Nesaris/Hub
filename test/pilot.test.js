@@ -35,3 +35,18 @@ test('workflow state, SMTP settings and unrelated chat', () => {
   assert.equal(destinations({ request: 'Mes réglages SMTP' })[0].page, 'settings');
   assert.deepEqual(destinations({ request: 'Bonjour' }), []);
 });
+test('an answer the Hub wrote says what to show, whatever the words of the request', () => {
+  const request = 'préviens-moi sur Telegram quand un service ne répond plus';
+  assert.equal(destinations({ request })[0].page, 'settings');
+  // A question, or nothing to go and see: the page stays where it is.
+  assert.deepEqual(destinations({ request, steps: [], view: null }), []);
+  assert.deepEqual(destinations({ request, steps: [], choix: [{ canal: 'Telegram' }] }), []);
+  // Workflows, exactly these; the key to fill in; never a page or a target of its own.
+  const [d] = destinations({ request, steps: [], view: { page: 'wf', ref: ['Alerte réseau', 'CPU chaud'] } });
+  assert.deepEqual(selectRows([{ name: 'CPU chaud' }, { name: 'Autre' }, { name: 'Alerte réseau' }], d).map(r => r.name), ['CPU chaud', 'Alerte réseau']);
+  assert.deepEqual(destinations({ request, view: { page: 'secrets', ref: 'discord' } }).map(x => [x.page, x.refs]), [['secrets', ['discord']]]);
+  assert.deepEqual(destinations({ request, view: { page: 'dash' } }).map(x => [x.page, x.refs]), [['dash', []]]);
+  assert.deepEqual(destinations({ request, view: { page: '"] a, #logout', ref: '#logout' } }), []);
+  // With steps, the steps decide.
+  assert.equal(destinations({ request, view: null, steps: [{ tool: 'create_workflow', args: { name: 'X' } }] })[0].page, 'wf');
+});
