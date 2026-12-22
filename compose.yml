@@ -77,6 +77,9 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 64m
     pids_limit: 32
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "2" }
 
   # Compteurs de la machine pour la Vue d'ensemble (outils/mesure-hote.sh) :
   # le réseau de l'hôte, seul moyen de lire le trafic de ses cartes. Aucun
@@ -167,6 +170,11 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 128m
     pids_limit: 128
+    # Une ligne par requête du Hub à Docker : une trace à garder, mais bornée
+    # (sans limite, elle finit par remplir le disque).
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
 
 networks:
   # réseau partagé avec les services installés par le Hub

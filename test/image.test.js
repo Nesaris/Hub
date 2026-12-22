@@ -53,3 +53,12 @@ test('image : toutes les bases sont épinglées par empreinte', () => {
   for (const [, nom, ref] of args) assert.match(ref, /@sha256:[0-9a-f]{64}$/, nom);
   for (const e of E) assert.ok(etape(e.base) || /^\$\{\w+_IMAGE\}$/.test(e.base), `« FROM ${e.base} » : ni une étape, ni une image épinglée`);
 });
+
+test('compose.yml : chaque conteneur borne ses journaux', () => {
+  const services = lire('compose.yml').split(/^services:\n/m)[1].split(/^\S/m)[0].split(/^(?= {2}[\w-]+:\n)/m).filter(b => /^ {2}[\w-]+:\n/.test(b));
+  assert.equal(services.length, 5);
+  for (const b of services) {
+    const nom = b.trim().split(':')[0];
+    assert.match(b, /^ {4}logging:\n {6}driver: json-file\n {6}options:[^#]*max-size: "\d+m"[^#]*max-file: "\d+"/m, `${nom} : max-size et max-file`);
+  }
+});
