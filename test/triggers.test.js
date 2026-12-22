@@ -278,3 +278,27 @@ test('after an update of the service, its probes are read as its new manifest sa
   probes.stop();
   b.fin();
 });
+
+test('an approval given the next day, or a long wait, resumes the workflow instead of timing it out', async () => {
+  const b = banc(abonnement);
+  const { store, engine } = b.boot();
+  const graph = { nodes: [node('m', 'trigger.manual'), node('wait', 'logic.wait', { duration: '1h' }), node('ok', 'logic.approval', { message: 'Go?', timeout: '48h' }), node('log', 'out.log', { message: 'done' })],
+    edges: [{ from: 'm', to: 'wait' }, { from: 'wait', to: 'ok' }, { from: 'ok', to: 'log', port: 'approved' }] };
+  const { workflow } = store.create({ name: 'Slow', graph }, 'test');
+  const { id } = await engine.start(workflow.id, 'm', {}, { wait: true });
+  assert.equal(engine.get(id).status, 'waiting');
+  // An hour goes by.
+  const { state } = b.db.get('SELECT state FROM executions WHERE id=?', id), st = JSON.parse(state);
+  st.nodes.wait.until = Date.now() - 1;
+  b.db.run('UPDATE executions SET state=?, started=started-3600000 WHERE id=?', JSON.stringify(st), id);
+  await engine.tick(); await flush();
+  const [ask] = engine.pendingApprovals();
+  assert.equal(ask?.message, 'Go?');
+  // Then a night.
+  b.db.run('UPDATE executions SET started=started-36000000 WHERE id=?', id);
+  await engine.decide(ask.id, true, 'test'); await flush();
+  const end = engine.get(id);
+  assert.deepEqual([end.status, end.error], ['success', null]);
+  assert.deepEqual(said(b), ['done']);
+  b.fin();
+});

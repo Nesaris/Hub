@@ -119,7 +119,9 @@ export class Engine {
     const secrets = graph.nodes.flatMap(n => this.store.secretKeys(n).map(k => n.params?.[k])).filter(Boolean);
     const vars = this.vars();
     this.concurrency.set(ex.workflow_id, (this.concurrency.get(ex.workflow_id) || 0) + 1);
-    const deadline = ex.started + WF_TIMEOUT;
+    // Counted from here, not from the start: an approval given the next day, or a
+    // wait of an hour, is not the workflow taking too long.
+    const deadline = Date.now() + WF_TIMEOUT;
 
     // initialisation : le déclencheur qui a tiré est « fait », les autres sont ignorés
     if (!Object.keys(st.nodes).length) {
