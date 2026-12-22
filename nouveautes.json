@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.40.2",
+    "date": "2026-12-22",
+    "points": [
+      "The assistant now shows every page of the Hub, not only services and workflows: probes, service accounts, keys, connections, links, journal, theme and settings. It opens the right section and its cursor stops on the field, the route or the service meant.",
+      "A plan that changes several settings has one stop for each: “Vue suivante” goes to the next, from a bar that stays in sight.",
+      "Ask with your own words: “the probes of my NAS”, “who deleted that workflow?”, “where do I put my API key?”. The page opens already filtered.",
+      "The cursor comes every time. It could stay away when a page got its data before it had appeared.",
+      "The AI page opens at once. It used to stay empty until the container of the AI tools had answered."
+    ]
+  },
+  {
     "version": "0.40.1",
     "date": "2026-12-22",
     "points": [

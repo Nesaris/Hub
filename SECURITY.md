@@ -664,3 +664,11 @@ Checked with the scanner and threshold of the CI (grype, high severity, flaws th
 The socket proxy writes one line for each request the Hub makes to Docker, and nothing limited that file: it now keeps the last 50 MB. The certificate container is limited as well, like the three others already were.
 
 Updating from Settings replaces the Hub's container only. The others are renewed with `docker compose up -d --build`.
+
+## 0.40.2 · The assistant shows every page
+
+What the assistant proposes now opens the page and the field concerned, everywhere in the Hub. Nothing changes in what it may do: the same routes, the same approval, the same confirmation of identity.
+
+- The page and the field come from a closed table in `web/pilot.js`. A plan, the words of a request or the name of a service only choose an entry of that table; none of them is ever used as a CSS selector, an address or markup. Names are compared with those the page already shows.
+- The cursor never clicks in a page and fills no field: approving a plan stays the only way to change something.
+- Tests check that every route the assistant may call leads to a page, that every field of the table exists in the interface, and that malformed bodies or names taken from the object prototype lead nowhere.
