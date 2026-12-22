@@ -185,6 +185,7 @@ html[data-gamme="console"] .notice{padding:12px 20px;border-bottom:none;border-t
 html[data-gamme="console"] .flowrow{border-bottom:none;border-top:1px solid var(--hair);padding:13px 20px}
 html[data-gamme="console"] .flowrow:hover{background:var(--k-row)}
 html[data-gamme="console"] .toggle{background:var(--k-line2)}
+html[data-gamme="console"] .toggle.on,html[data-gamme="console"] .toggle[aria-checked="true"]{background:var(--accent)}
 html[data-gamme="console"] .toggle i{background:var(--k-tile);box-shadow:none}
 html[data-gamme="console"] .toggle.on i,html[data-gamme="console"] .toggle[aria-checked="true"] i{background:var(--k-on-tile)}
 html[data-gamme="console"] .lbl{font-size:12px;text-transform:none;letter-spacing:0;color:var(--ink-soft)}
