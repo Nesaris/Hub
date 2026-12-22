@@ -306,3 +306,20 @@ test('an approval given the next day, or a long wait, resumes the workflow inste
   assert.deepEqual(said(b), ['done']);
   b.fin();
 });
+
+test('an approval still expected is not cleared with the history of a busy workflow', async () => {
+  const b = banc(abonnement);
+  const { store, engine } = b.boot();
+  const graph = { nodes: [node('m', 'trigger.manual'), node('if', 'logic.if', { value: '{{ $trigger.ask }}', op: '=', compare: 'yes' }), node('ok', 'logic.approval', { message: 'Go?', timeout: '48h' }), node('log', 'out.log', { message: 'done' })],
+    edges: [{ from: 'm', to: 'if' }, { from: 'if', to: 'ok', port: 'true' }, { from: 'ok', to: 'log', port: 'approved' }] };
+  const { workflow } = store.create({ name: 'Busy', graph }, 'test');
+  const { id } = await engine.start(workflow.id, 'm', { ask: 'yes' }, { wait: true });
+  b.db.run('UPDATE executions SET started=started-86400000 WHERE id=?', id);
+  for (let i = 0; i < 202; i++) await engine.start(workflow.id, 'm', { ask: 'no' }, { wait: true });
+  assert.ok(b.db.get('SELECT COUNT(*) n FROM executions').n <= 201, 'the history itself stays short');
+  const [ask] = engine.pendingApprovals();
+  await engine.decide(ask.id, true, 'test'); await flush();
+  assert.equal(engine.get(id).status, 'success');
+  assert.deepEqual(said(b), ['done']);
+  b.fin();
+});

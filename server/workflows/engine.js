@@ -191,7 +191,8 @@ export class Engine {
     this.save(exId, st, finalStatus, { error: finalError, finished: Date.now() });
     this.bus.emit('execution', { id: exId, workflowId: ex.workflow_id, status: finalStatus, error: finalError });
     this.bus.emit('execution.finished', { executionId: exId, workflowId: ex.workflow_id, workflowName: wfRow?.name, status: finalStatus, error: finalError, output: lastOutput, mode: ex.mode });
-    this.db.run(`DELETE FROM executions WHERE workflow_id=? AND id NOT IN (SELECT id FROM executions WHERE workflow_id=? ORDER BY started DESC LIMIT 200)`, ex.workflow_id, ex.workflow_id);
+    // Those that still wait for an hour or an approval are not history yet.
+    this.db.run(`DELETE FROM executions WHERE workflow_id=? AND status NOT IN ('waiting','running') AND id NOT IN (SELECT id FROM executions WHERE workflow_id=? ORDER BY COALESCE(finished, started) DESC LIMIT 200)`, ex.workflow_id, ex.workflow_id);
     return { id: exId, status: finalStatus, error: finalError, output: lastOutput };
   }
 
