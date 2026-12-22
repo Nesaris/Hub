@@ -492,7 +492,7 @@ test('agent IA : un modèle inventé est repéré dans le plan, pas à l’exéc
       edges: [{ from: 't', to: 'c' }],
     } } },
   ] };
-  const plan = await api('POST', '/api/agent/ask', { text: 'Fais-moi un résumé quotidien' });
+  const plan = await api('POST', '/api/agent/ask', { text: 'Un workflow qui parle à llama3' });
   const [pb] = plan.steps[0].problems;
   assert.match(pb, /« llama3 »/);
   // Le message donne les vraies valeurs : l'utilisateur corrige sans chercher.
@@ -1639,6 +1639,50 @@ test('réponses instantanées : l’état des services et un bonjour ne passent 
   assert.equal(mj.model, 'Hub');
   assert.ok(/déjà à jour|→/.test(mj.reply), mj.reply);
   assert.equal(fake.state.chats.slice(avant).filter(x => x.messages[0]?.content?.includes('assistant de configuration')).length, 0, 'aucun appel au modèle');
+});
+
+test('automations asked in a sentence are built by the Hub itself: no call to the model, the same review, the same click', async () => {
+  fake.state.tg = { updates: [], sent: [], id: 2100 };
+  await api('POST', '/api/secrets', { service: 'telegram', compte: 'Night', champs: { BOT_TOKEN: '765432:ABCDEFGHIJKLMNOPQRSTUVWXYZA', CHAT_ID: '4244' } });
+  const ask = text => api('POST', '/api/agent/ask', { text }), names = async () => (await api('GET', '/api/workflows')).map(w => w.name);
+  const before = fake.state.chats.length, had = await names();
+  const plan = await ask('Tell me on Telegram (Night) when a service goes down');
+  assert.equal(plan.model, 'Hub'); assert.equal(plan.status, 'proposed', plan.reply);
+  assert.deepEqual(plan.steps.map(s => [s.tool, s.problems]), [['create_workflow', []], ['enable_workflow', []]]);
+  assert.deepEqual(await names(), had, 'nothing exists before the click');
+  // Another moment, before saying yes: the first plan can no longer be approved by mistake.
+  const wait = await ask('only when it lasts more than 10 minutes');
+  assert.equal(wait.status, 'proposed', wait.reply);
+  assert.ok(wait.steps[0].args.graph.nodes.some(n => n.type === 'logic.wait' && n.params.duration === '10m'));
+  await assert.rejects(api('POST', `/api/agent/${plan.id}/execute`, {}));
+  const done = await api('POST', `/api/agent/${wait.id}/execute`, {});
+  assert.deepEqual([done.status, done.results.map(r => !!r.ok)], ['done', [true, true]], JSON.stringify(done.results));
+  const made = (await api('GET', '/api/workflows')).find(w => !had.includes(w.name));
+  assert.equal(made.enabled, true);
+  assert.doesNotMatch(JSON.stringify(await api('GET', `/api/workflows/${made.id}`)), /ABCDEFGHIJKLMNOPQRSTUVWXYZA/, 'the token stays in the vault');
+  // Asked again, it is recognised; « turn it off » is about that one.
+  const again = await ask('Tell me on Telegram (Night) when a service has been down for more than 10 minutes');
+  assert.equal(again.status, 'answered'); assert.match(again.reply, /already/i);
+  const off = await ask('turn it off');
+  assert.deepEqual(off.steps.map(s => [s.tool, s.args.workflow]), [['disable_workflow', made.name]]);
+  assert.equal(fake.state.chats.length, before, 'not one call to the model');
+  await api('DELETE', `/api/workflows/${made.id}`);
+
+  // No AI at all: what it can do alone still works, the rest gets an honest answer instead of an error.
+  hub.ai.list = () => [];
+  try {
+    const alone = await ask('préviens-moi sur Telegram (Night) quand un service tombe');
+    assert.deepEqual([alone.status, alone.steps.map(s => s.tool)], ['proposed', ['create_workflow', 'enable_workflow']], alone.reply);
+    const lost = await ask('écris-moi un poème sur la pluie');
+    assert.equal(lost.status, 'answered');
+    assert.match(lost.reply, /Aucune IA n’est branchée/); assert.match(lost.reply, /Ollama/);
+    assert.ok(lost.relances.length, 'and something to try');
+    const ideas = await api('GET', '/api/agent/relances');
+    assert.ok((ideas.relances || ideas).length, JSON.stringify(ideas));
+    for (const text of ideas.relances || ideas) { const a = await ask(text); assert.ok(a.steps.length || a.status === 'answered', text); assert.doesNotMatch(a.reply, /Aucune IA/, text); }
+    assert.equal(fake.state.chats.length, before);
+  } finally { delete hub.ai.list; }
+  await api('DELETE', '/api/secrets/telegram:night');
 });
 
 test('Ollama : tous les appels demandent le même contexte, pour ne jamais recharger le modèle', async () => {

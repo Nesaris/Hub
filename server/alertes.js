@@ -30,6 +30,7 @@ const court = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 export class Alertes {
   constructor({ db, bus, audit, services, ai, agent }) {
     Object.assign(this, { db, bus, audit, services, ai, agent });
+    if (agent) agent.alertes = this; // l'assistant sait ce que le Hub annonce déjà
     this.etat = { envoyees: 0, derniere: null, erreur: null, ecoute: false };
     this.connus = new Map();        // service → { name, status, version, detail }
     this.workflowsEnPanne = new Map();

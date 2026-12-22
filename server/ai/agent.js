@@ -14,6 +14,9 @@ import { aDire } from '../voix.js';
 import { sortir } from '../sortie.js';
 import { champsIA, etatIA, modeleCite, cleModele, valeurLocale, utiliseLocal } from '../choix-ia.js';
 import { LIBELLES as LIBELLES_HUB } from '../acces-hub.js';
+import { automate, starters, noModel } from './automations.js';
+import { languageOf } from './sentence.js';
+import { hubReport } from '../workflows/report.js';
 import { construire as construireWidget, devine as devineWidgets, enTexte as widgetEnTexte, enPhrase as widgetEnPhrase, TYPES as WIDGETS } from './widgets.js';
 // Les pages de l'interface, telles que le menu les montre : l'assistant ne cite que celles-là.
 const PAGES_HUB = 'Vue d’ensemble, Sondes, Liens, Connexions, Extensions, Workflows, Comptes services, Clés & API, Assistant, Journal, Thème, Réglages (sections : Exposition des services, Courriel des comptes, Connexions IA, Autonomie de l’assistant, Jetons d’accès, Variables, Destinations internes, Coupure d’urgence), Sécurité, Comptes du Hub';
@@ -130,7 +133,7 @@ export class Agent {
         config: (m.config || []).filter(f => f.type !== 'secret' && !f.advanced).map(f => f.key) };
     });
     const instances = this.services.list().map(i => ({
-      id: i.id, name: i.name, extension: i.ext_id, mode: i.mode, status: i.status, detail: i.status_detail || undefined,
+      id: i.id, name: i.name, extension: i.ext_id, mode: i.mode, status: i.status, detail: i.status_detail || undefined, ...(i.status !== 'online' && i.status_since ? { depuis: new Date(i.status_since).toISOString() } : {}),
       triggers: i.manifest.triggers.map(t => ({ id: t.id, name: t.name, params: (t.params || []).map(p => p.key), output: Object.keys(t.sample || {}) })),
       actions: i.manifest.actions.map(a => ({ id: a.id, name: a.name, risk: a.risk, capability: a.capability, params: (a.params || []).map(p => `${p.key}${p.required ? '*' : ''}`) })),
       probes: i.manifest.probes.map(p => p.id),
@@ -775,7 +778,7 @@ ${JSON.stringify(this.donneesConversation(ctx))}
           r = this.audit.list(Math.min(50, Number(d.n) || 25)).map(a => ({ quand: new Date(a.ts).toISOString(), qui: a.actor, quoi: a.action, cible: a.target, detail: a.detail }));
         } else if (quoi === 'service') {
           const i = this.services.get(d.nom || d.id);
-          r = { name: i.name, extension: i.ext_id, status: i.status, detail: i.status_detail, url: i.url, mode: i.mode, reglages: this.reglagesDe(i),
+          r = { name: i.name, extension: i.ext_id, status: i.status, detail: i.status_detail, depuis: i.status_since ? new Date(i.status_since).toISOString() : undefined, url: i.url, mode: i.mode, reglages: this.reglagesDe(i),
             actions: i.manifest.actions.map(a => ({ id: a.id, name: a.name, risk: a.risk, params: (a.params || []).map(p => ({ key: p.key, required: !!p.required, type: p.type })) })),
             triggers: i.manifest.triggers.map(t => ({ id: t.id, name: t.name, sample: t.sample })),
             workflows: this.store.list().filter(w => w.graph.nodes.some(n => n.instanceId === i.id)).map(w => w.name) };
@@ -949,7 +952,14 @@ ${JSON.stringify(this.donneesConversation(ctx))}
     /* Les demandes que le Hub sait traiter seul — ouvrir, relancer ou couper
        la conversation Telegram — ne passent pas par le modèle : 5 secondes
        au lieu d'une minute, et aucune chance qu'il lance autre chose. */
+    const auto = relais ? null : this.automatisation(text);
+    if (auto?.steps || auto?.reponse) {
+      const fait = await this.poserAutomatisation(auto, { affiche, text, ctx, actor, debut, sansExecution, ecrire });
+      if (fait) return fait;
+    }
     let direct = relais ? null : this.demandeDirecte(text);
+    // « Préviens-moi si… » mal compris n'est pas une question de chiffres.
+    if (auto?.unknown && direct?.donnees) direct = null;
     /* « oui vérifie, et si oui connecte » après une demande de branchement
        d'IA restée sans étape : c'est la même demande, confirmée. */
     if (!direct && !relais && String(text).length <= 200 && /^\s*(oui|ok|okay|vas[- ]?y|go|d'?accord|fais[- ]le|valide|confirme)\b/i.test(text)) {
@@ -1046,7 +1056,7 @@ ${JSON.stringify(this.donneesConversation(ctx))}
           /* « Liste les appareils… » : une liste se donne telle quelle, tout de
              suite — un petit modèle s'égarait dans 6 000 caractères de JSON. */
           const liste = Array.isArray(brut) ? brut : brut && typeof brut === 'object' ? (['items', 'devices', 'appareils', 'data', 'results', 'list', 'alerts', 'alertes'].map(k => brut[k]).find(Array.isArray) || Object.values(brut).find(v => Array.isArray(v) && v.length && typeof v[0] === 'object')) : null;
-          if (/^\s*(liste|list|montre|affiche|donne)\b/i.test(text) && Array.isArray(liste)) {
+          if ((/^\s*(liste|list|montre|affiche|donne)\b/i.test(text) || !this.ai.list().length) && Array.isArray(liste)) {
             // Un identifiant technique (uuid, cuid) n'est pas un nom : on prend ce qui se lit.
             const technique = v => /^[0-9a-f]{8}-[0-9a-f]{4}-|^c[a-z0-9]{20,}$|^[0-9a-f]{24,}$/i.test(v);
             const champ = (o, ks) => { for (const k of ks) { const v = o?.[k]; if (v !== undefined && v !== null && v !== '' && typeof v !== 'object' && !technique(String(v))) return String(v).slice(0, 120); } return null; };
@@ -1065,6 +1075,10 @@ ${JSON.stringify(this.donneesConversation(ctx))}
         }
       }
     }
+    // Aucune IA branchée : ce que le Hub n'a pas compris, et ce qu'il sait faire seul.
+    // « plutôt à 9 h », deux phrases plus loin, parle toujours de la même automatisation.
+    const precedente = this.history(1).at(-1)?.automatisation;
+    if (!direct && !this.ai.list().length) return this.conclure({ duree: Date.now() - debut, steps: [], suggestions: [], ...noModel(text, auto, this.mondeAutomatisation()), sansIa: true, view: null, model: 'Hub', connection: null, ...(precedente ? { automatisation: precedente } : {}) }, { affiche, text, actor, sansExecution, ecrire });
     const detailServices = ctx.instances.filter(i => nommes.has(i.id));
     const propose = direct ? null : this.planPropose();
     const content = `<donnees>\n${JSON.stringify({ ...(propose ? { plan_propose: propose } : {}), mémoire: brief.souvenirs, profil: brief.profil, corrections_passées: brief.corrections, ...(brief.cerveaux?.length ? { autres_cerveaux: brief.cerveaux } : {}), ...(detailServices.length ? { services_nommes_en_detail: detailServices } : {}), ...(luAvant ? { deja_lu_pour_toi: luAvant } : {}), ...enCours, ...attente })}\n</donnees>\n\nDemande : ${text}${luAvant ? '\n\n(Ce que la demande vise est déjà lu, dans "deja_lu_pour_toi" : réponds avec ces données, en clair — pas de plan, pas de « je vais lire ».)' : ''}${aVoixHaute}`;
@@ -1357,9 +1371,18 @@ ${JSON.stringify(this.donneesConversation(ctx))}
     // The same workflow proposed again: the earlier proposal is out of date.
     const vise = st => (st.tool === 'create_workflow' ? st.args.name : st.tool === 'update_workflow' ? st.args.workflow : null);
     const precedent = this.history(1).at(-1);
-    if (precedent?.status === 'proposed' && steps.some(st => vise(st) && precedent.steps.some(x => x.tool === st.tool && vise(x) === vise(st))))
-      this.db.run(`UPDATE agent_plans SET status='replaced' WHERE id=? AND status='proposed'`, precedent.id);
-    const pid = id('p_');
+    if (precedent?.status === 'proposed' && steps.some(st => vise(st) && precedent.steps.some(x => x.tool === st.tool && vise(x) === vise(st)))) this.remplacer(precedent, plan);
+    return this.conclure(plan, { affiche, text, actor, sansExecution, ecrire });
+  }
+  /** A proposal nobody approved yet gives way to its correction, which says which one it corrects. */
+  remplacer(precedent, plan) {
+    this.db.run(`UPDATE agent_plans SET status='replaced' WHERE id=? AND status='proposed'`, precedent.id);
+    plan.remplace = precedent.id;
+  }
+
+  /** The end of every request: the plan is kept, remembered, and run at once only when its rules allow it. */
+  async conclure(plan, { affiche, text, actor, sansExecution, ecrire }) {
+    const pid = id('p_'), { steps } = plan;
     const status = steps.length ? 'proposed' : 'answered';
     this.db.run('INSERT INTO agent_plans(id,request,plan,status,created,compte) VALUES(?,?,?,?,?,?)', pid, String(affiche).slice(0, 4000), JSON.stringify(plan), status, Date.now(), this.compteCourant);
     this.audit.write(actor, 'ia.plan', null, { plan: pid, étapes: steps.map(s => s.label) });
@@ -1367,7 +1390,7 @@ ${JSON.stringify(this.donneesConversation(ctx))}
     // fait qu'il apprend sans qu'on ait à le lui demander.
     // Avec ce qui a été FAIT — ici, rien encore. Sans cette ligne, la
     // mémoire prenait « je vais passer SYNAPSE sur Kimi » pour un fait.
-    this.memoireDe(this.compteCourant)?.apprendre({ demande: String(text).slice(0, 1000), reponse: plan.reply, etapes: steps.map(s => s.label), connexion: r.connection,
+    this.memoireDe(this.compteCourant)?.apprendre({ demande: String(text).slice(0, 1000), reponse: plan.reply, etapes: steps.map(s => s.label), connexion: plan.connection,
       resultat: steps.length ? 'rien n’est encore fait — plan proposé, en attente de validation' : 'aucune action — réponse seule, rien n’a été modifié' });
     /* Autonome : il fait seul tout ce qui se défait — créer, corriger,
        activer, couper, tester, envoyer un message, lire. Supprimer, installer,
@@ -1388,6 +1411,36 @@ ${JSON.stringify(this.donneesConversation(ctx))}
        pour « envoie-moi l'heure », c'était rater la conversation. */
     if (ecrire && steps.length && this.autonomy() === 'validation' && steps.every(st => !st.problems?.length && ['envoyer_message', 'attendre_reponse', 'converser'].includes(st.tool))) return this.execute(pid, actor + ' (message)');
     return { id: pid, ...plan, status };
+  }
+
+  /* ── Les automatisations que le Hub construit seul (automations.js) ── */
+
+  /** What an automation can be made of: the services as installed, the accounts ready to write, the workflows that exist. */
+  mondeAutomatisation() {
+    return {
+      services: this.services.list().map(({ id: sid, name, ext_id, status, manifest }) => ({ id: sid, name, ext_id, status, manifest })),
+      channels: this.canaux(), fallback: this.canauxParDefaut().message || '',
+      workflows: this.store.list().map(({ id: wid, name, enabled, graph }) => ({ id: wid, name, enabled: !!enabled, graph })),
+      freeName: name => this.store.nomLibre(name), raw: wid => this.store.get(wid, { reveal: true }).graph, ready: graph => !this.store.validate(graph, { forEnable: true }).length,
+      advise: (options, text) => this.conseil(options, text), report: about => hubReport({ db: this.db, services: this.services, store: this.store }, about), builtIn: this.alertes?.reglage() || null,
+    };
+  }
+  /** « Préviens-moi quand… », « chaque nuit, … », « plutôt à 9 h » : lu sans modèle, donc pareil avec n'importe quelle IA, ou sans. */
+  automatisation(text) {
+    if (String(text || '').startsWith('📩')) return null;
+    try { return automate(text, this.mondeAutomatisation(), this.history(1).at(-1)?.automatisation || null); }
+    catch (e) { log.warn('agent', 'automatisation', e.stack || e.message); return null; }
+  }
+  /** The same review as the plans of a model, the same click. Null when it does not hold and a model can take over. */
+  async poserAutomatisation(a, { affiche, text, ctx, actor, debut, sansExecution, ecrire }) {
+    const steps = a.steps ? await this.reviewAll(structuredClone(a.steps), ctx) : [];
+    if (steps.some(x => x.problems.length) && this.ai.list().length) { log.warn('agent', 'automatisation refusée', steps.flatMap(x => x.problems).join(' ; ')); return null; }
+    const precedent = this.history(1).at(-1);
+    const plan = { duree: Date.now() - debut, reply: a.reponse || a.reply, steps, suggestions: [],
+      relances: nettoieRelances(a.relances), model: 'Hub', connection: null, ...(steps.length ? {} : { view: a.view || null }),
+      ...(a.choix ? { choix: a.choix } : {}), ...(a.automatisation ? { automatisation: a.automatisation } : {}) };
+    if (a.corrects && steps.length && precedent?.status === 'proposed') this.remplacer(precedent, plan);
+    return this.conclure(plan, { affiche, text, actor, sansExecution, ecrire });
   }
 
   /**
@@ -2025,6 +2078,8 @@ ${JSON.stringify(this.donneesConversation(ctx))}
     const dernierEnvoi = [...hist].reverse().flatMap(p => p.steps || []).find(st => st.tool === 'envoyer_message' && st.args?.type === 'out.telegram');
     if (dernierEnvoi && !this.ecoute) etat.unshift(`Écoute ma réponse sur ${dernierEnvoi.args.canal}`);
     if (this.memoire?.active() && hist.length) etat.push('Qu’as-tu retenu de mes demandes ?');
+    // Sans IA branchée, seulement ce que le Hub sait faire seul.
+    if (!this.ai.list().length) etat.splice(0, etat.length, ...(activables.length === 1 ? [`Active « ${activables[0]} »`] : []), ...starters(this.mondeAutomatisation(), languageOf(dernier?.request || '')));
     if (!this.services.list().length) etat.push('Qu’est-ce que je peux installer pour commencer ?');
     // Après un échec, l'état passe devant : c'est lui qui dit ce qui reste cassé.
     const duModele = dernier?.status === 'failed' ? [] : (dernier?.relances || []);
