@@ -2368,23 +2368,31 @@ async function viewSettings(el, t) {
    API), par abonnement via l'outil (Claude Code, Codex : le Hub lance l'outil
    dans son conteneur, avec le compte connecté là). Chaque service choisit
    ensuite la sienne dans sa fiche ou dans son lien, page Workflows. */
+let outilsVus = null;
 async function viewIA(el, t) {
-  const [ai, sec, outils] = await Promise.all([GET('/api/ai'), GET('/api/secrets').catch(() => ({ services: [], catalogue: [] })), GET('/api/ai/outils').catch(e => ({ joignable: false, erreur: e.message }))]);
+  // Le conteneur des outils peut tarder, ou ne pas répondre : la page ne l'attend pas.
+  const reponse = GET('/api/ai/outils').catch(e => ({ joignable: false, erreur: e.message }));
+  const [ai, sec] = await Promise.all([GET('/api/ai'), GET('/api/secrets').catch(() => ({ services: [], catalogue: [] }))]);
   if (!alive(t)) return;
   const roleLbl = { config: 'assistant', workflows: 'workflows', embeddings: 'embeddings' };
   const parCle = sec.catalogue.filter(c => c.categorie === 'IA' && c.ia && !ai.kinds[c.ia]?.outil);
   const clesDe = k => sec.services.filter(x => x.ia === k).length;
   const locales = ai.connections.filter(c => c.kind === 'ollama');
-  const outil = (cle, nom, sous, icone) => {
-    const o = outils[cle] || {};
+  const outil = (outils, cle, nom, sous, icone) => {
+    const o = outils?.[cle] || {};
     const conn = ai.connections.filter(c => ai.kinds[c.kind]?.outil === cle);
-    const etat = !outils.joignable ? ['idle', 'conteneur injoignable'] : !o.installe ? ['warn', 'outil absent'] : o.connecte ? ['held', 'connecté'] : ['warn', 'pas encore connecté'];
+    const etat = !outils ? ['idle', 'vérification…'] : !outils.joignable ? ['idle', 'conteneur injoignable'] : !o.installe ? ['warn', 'outil absent'] : o.connecte ? ['held', 'connecté'] : ['warn', 'pas encore connecté'];
     return html`<div class="outil-ia">
       <div class="outil-tete"><span class="itile">${I(icone)}</span><div class="grow"><b>${nom}</b><small>${sous}</small></div><span class="tag ${etat[0]}"><i class="d"></i>${etat[1]}</span></div>
-      <div class="row">${outils.joignable && o.installe && !o.connecte ? html`<button class="btn sm solid" data-connecter=${cle}>${I('key', 13)}Se connecter</button>` : ''}<button class="btn sm" data-kind=${cle === 'claude' ? 'claude-code' : 'codex'} disabled=${!outils.joignable || !o.installe}>${conn.length ? 'Ajouter encore' : 'Ajouter la connexion'}</button>${conn.length ? html`<span class="chip a">${conn.length} connexion${conn.length > 1 ? 's' : ''}</span>` : ''}</div>
-      ${outils.joignable && !o.connecte ? html`<details class="outil-cmd"><summary class="mini">Ou dans un terminal sur la machine du Hub</summary><div class="row nowrap-row"><code class="mono grow">${o.connexion}</code><button class="ghost" data-copie-cmd=${o.connexion} aria-label="Copier la commande" title="Copier">${I('copy', 14)}</button></div></details>` : ''}
+      <div class="row">${outils?.joignable && o.installe && !o.connecte ? html`<button class="btn sm solid" data-connecter=${cle}>${I('key', 13)}Se connecter</button>` : ''}<button class="btn sm" data-kind=${cle === 'claude' ? 'claude-code' : 'codex'} disabled=${!outils?.joignable || !o.installe}>${conn.length ? 'Ajouter encore' : 'Ajouter la connexion'}</button>${conn.length ? html`<span class="chip a">${conn.length} connexion${conn.length > 1 ? 's' : ''}</span>` : ''}</div>
+      ${outils?.joignable && !o.connecte ? html`<details class="outil-cmd"><summary class="mini">Ou dans un terminal sur la machine du Hub</summary><div class="row nowrap-row"><code class="mono grow">${o.connexion}</code><button class="ghost" data-copie-cmd=${o.connexion} aria-label="Copier la commande" title="Copier">${I('copy', 14)}</button></div></details>` : ''}
     </div>`;
   };
+  const abonnement = outils => html`
+    <div class="sec"><span class="itile key">${I('code')}</span><div class="grow"><h2>Par abonnement, via l’outil</h2><p>Le Hub lance l’outil lui-même, dans son conteneur, avec ton compte. Pas de clé d’API.</p></div></div>
+    ${!outils || outils.joignable ? '' : html`<div class="pad"><div class="note warn">${I('alert')}<div>Conteneur <code>hub-outils-ia</code> injoignable${outils.erreur ? ` : ${outils.erreur}` : ''}. Relance <code>sudo ./install.sh</code> sur la machine du Hub.</div></div></div>`}
+    ${outil(outils, 'claude', 'Claude Code', 'Abonnement Claude. Le jeton de « claude setup-token » va dans Clés & API.', 'sparkle')}
+    ${outil(outils, 'codex', 'Codex', 'Abonnement ChatGPT. La connexion reste dans le conteneur.', 'code')}`;
   poser(el, headrow('IA', 'Toutes tes IA, branchées une fois ici. Chaque service choisit ensuite la sienne — dans sa fiche, ou depuis son lien dans Workflows.',
       html`<button class="btn solid" id="addAi">${I('plus', 14)}Ajouter</button>`),
     html`<div class="colonnes"><div class="colonne">
@@ -2397,11 +2405,8 @@ async function viewIA(el, t) {
         <div class="sec"><span class="itile key">${I('key')}</span><div class="grow"><h2>Par clé d’API</h2><p>La clé est rangée dans Clés & API, masquée ; la connexion n’en garde que le nom.</p></div></div>
         <div class="pad"><div class="sec-tuiles compact">${parCle.map(c => html`<button class="sec-tuile ${clesDe(c.ia) ? 'fait' : ''}" data-kind=${c.ia} data-fournisseur=${c.id} title=${c.nom}>${logoTuile(c.id, c.nom, c.couleur, 40, c.domaine)}<b>${c.nom}</b>${clesDe(c.ia) ? html`<span class="sec-ok">${I('check', 12)}</span>` : ''}</button>`)}</div></div>
       </div></div>
-      <div class="colonne"><div class="card">
-        <div class="sec"><span class="itile key">${I('code')}</span><div class="grow"><h2>Par abonnement, via l’outil</h2><p>Le Hub lance l’outil lui-même, dans son conteneur, avec ton compte. Pas de clé d’API.</p></div></div>
-        ${outils.joignable ? '' : html`<div class="pad"><div class="note warn">${I('alert')}<div>Conteneur <code>hub-outils-ia</code> injoignable${outils.erreur ? ` : ${outils.erreur}` : ''}. Relance <code>sudo ./install.sh</code> sur la machine du Hub.</div></div></div>`}
-        ${outil('claude', 'Claude Code', 'Abonnement Claude. Le jeton de « claude setup-token » va dans Clés & API.', 'sparkle')}
-        ${outil('codex', 'Codex', 'Abonnement ChatGPT. La connexion reste dans le conteneur.', 'code')}
+      <div class="colonne"><div class="card" id="iaOutils">
+        ${abonnement(outilsVus)}
       </div></div>
     </div>`,
     html`<div class="card">
@@ -2416,9 +2421,17 @@ async function viewIA(el, t) {
   brancherLogos(el);
   const relire = () => viewIA(el, t);
   $('#addAi', el).onclick = () => aiDialog({}, relire);
-  $$('[data-kind]', el).forEach(b => { b.onclick = () => aiDialog({ kind: b.dataset.kind, fournisseur: b.dataset.fournisseur, roles: ai.connections.length ? ['workflows'] : ['config', 'workflows', 'embeddings'] }, relire); });
-  $$('[data-copie-cmd]', el).forEach(b => { b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copieCmd); toast('Commande copiée'); } catch { toast(b.dataset.copieCmd); } }; });
-  $$('[data-connecter]', el).forEach(b => { b.onclick = () => connecterOutil(b.dataset.connecter, relire); });
+  const brancher = zone => {
+    $$('[data-kind]', zone).forEach(b => { b.onclick = () => aiDialog({ kind: b.dataset.kind, fournisseur: b.dataset.fournisseur, roles: ai.connections.length ? ['workflows'] : ['config', 'workflows', 'embeddings'] }, relire); });
+    $$('[data-copie-cmd]', zone).forEach(b => { b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copieCmd); toast('Commande copiée'); } catch { toast(b.dataset.copieCmd); } }; });
+    $$('[data-connecter]', zone).forEach(b => { b.onclick = () => connecterOutil(b.dataset.connecter, relire); });
+  };
+  brancher(el);
+  reponse.then(outils => {
+    const zone = $('#iaOutils', el), change = JSON.stringify(outils) !== JSON.stringify(outilsVus);
+    outilsVus = outils;
+    if (alive(t) && zone && change) { poser(zone, abonnement(outils)); brancher(zone); }
+  });
   $$('[data-edit]', el).forEach(b => { b.onclick = () => aiDialog(ai.connections.find(c => c.id === b.dataset.edit), relire); });
   $$('[data-test]', el).forEach(b => { b.onclick = async () => { b.disabled = true; try { const r = await POST(`/api/ai/${encodeURIComponent(b.dataset.test)}/test`); toast(`Réponse en ${r.ms} ms (${r.model}) : ${r.reply}`); } catch (e) { fail(e); } b.disabled = false; }; });
   $$('[data-rm]', el).forEach(b => { b.onclick = async () => { if (await confirmBox('Retirer cette connexion ?', 'Les workflows qui la ciblent basculeront sur les autres.', 'Retirer')) { await DEL(`/api/ai/${encodeURIComponent(b.dataset.rm)}`).catch(fail); relire(); } }; });
