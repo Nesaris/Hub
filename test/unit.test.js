@@ -3043,7 +3043,7 @@ test('installation suivie hors journal : annoncée dès le clic, étape visible 
     run(sql, ...a) {
       if (/^INSERT INTO instances/.test(sql)) lignes.set(a[0], { id: a[0], name: a[2], status: a[9], status_detail: null });
       else if (/^DELETE FROM instances/.test(sql)) lignes.delete(a[0]);
-      else if (/^UPDATE instances SET status=\?, status_detail=\?/.test(sql)) Object.assign(lignes.get(a[2]) || {}, { status: a[0], status_detail: a[1] });
+      else if (/^UPDATE instances SET status=\?, status_detail=\?/.test(sql)) Object.assign(lignes.get(a.at(-1)) || {}, { status: a[0], status_detail: a[1] });
     },
     get(sql, id) { return lignes.get(id) ? { ...lignes.get(id) } : undefined; },
     setting: (k, d) => d,
