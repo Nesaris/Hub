@@ -40,7 +40,7 @@ export function tokenizePath(p) {
 }
 
 // ---- Filtres ----
-const FILTERS = {
+export const FILTERS = {
   upper: v => String(v ?? '').toUpperCase(),
   lower: v => String(v ?? '').toLowerCase(),
   trim: v => String(v ?? '').trim(),
@@ -51,6 +51,12 @@ const FILTERS = {
   last: v => (Array.isArray(v) ? v[v.length - 1] : v),
   join: (v, s = ', ') => (Array.isArray(v) ? v.join(s) : v),
   number: v => Number(v),
+  // 5400 -> « 1 h 30 min »: seconds, in units that read the same in every language.
+  duration: v => {
+    const s = Math.round(Number(v)), m = Math.round(s / 60);
+    if (v === '' || v == null || !Number.isFinite(s)) return '';
+    return s < 60 ? `${s} s` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 && m < 2880 ? ` ${String(m % 60).padStart(2, '0')} min` : ''}`;
+  },
   string: v => (typeof v === 'string' ? v : JSON.stringify(v)),
   truncate: (v, n = 200) => { const s = String(v ?? ''); return s.length > n ? s.slice(0, n) + '…' : s; },
   date: (v, fmt = 'YYYY-MM-DD HH:mm') => formatDate(v, fmt),

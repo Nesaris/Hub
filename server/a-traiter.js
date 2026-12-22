@@ -8,7 +8,7 @@ export function aTraiter({ services, probes, engine, db, maintenant = Date.now()
   const sortie = [];
   for (const i of services.list()) {
     if (i.status === 'error' || i.status === 'offline') {
-      sortie.push({ niveau: 'crit', element: i.name, observation: i.status_detail || (i.status === 'offline' ? 'Hors ligne' : 'Injoignable'), depuis: null, aller: 'ext' });
+      sortie.push({ niveau: 'crit', element: i.name, observation: i.status_detail || (i.status === 'offline' ? 'Hors ligne' : 'Injoignable'), depuis: i.status_since || null, aller: 'ext' });
     }
   }
   for (const p of probes.overview()) {

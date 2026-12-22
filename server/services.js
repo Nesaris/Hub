@@ -486,7 +486,7 @@ export class Services {
     const sk = new Set(secretKeysOf(inst.manifest));
     const cfg = Object.fromEntries(Object.entries(inst.config).map(([k, v]) => [k, sk.has(k) ? (v ? '••• défini' : '') : v]));
     const { manifest: m } = inst;
-    return { id: inst.id, extId: inst.ext_id, name: inst.name, mode: inst.mode, url: inst.url, status: inst.status, statusDetail: inst.status_detail, version: inst.version, miseAJour: this.versionDisponible(inst) || (this.imagesNeuves?.has(inst.id) ? inst.version : null), remplacePar: this.remplacePar(inst), imageNeuve: !this.versionDisponible(inst) && !!this.imagesNeuves?.has(inst.id), created: inst.created, providers: inst.providers, config: cfg, open: openAddresses(inst, { exposition: this.expositionDe(inst), machine: this.db.setting('adresse_machine', ''), publiee: this.connexions?.publications()[inst.id] || '' }), exposition: inst.mode === 'remote' ? null : this.expositionDe(inst), clesReliees: this.clesReliees(inst.id),
+    return { id: inst.id, extId: inst.ext_id, name: inst.name, mode: inst.mode, url: inst.url, status: inst.status, statusDetail: inst.status_detail, statusSince: inst.status_since, version: inst.version, miseAJour: this.versionDisponible(inst) || (this.imagesNeuves?.has(inst.id) ? inst.version : null), remplacePar: this.remplacePar(inst), imageNeuve: !this.versionDisponible(inst) && !!this.imagesNeuves?.has(inst.id), created: inst.created, providers: inst.providers, config: cfg, open: openAddresses(inst, { exposition: this.expositionDe(inst), machine: this.db.setting('adresse_machine', ''), publiee: this.connexions?.publications()[inst.id] || '' }), exposition: inst.mode === 'remote' ? null : this.expositionDe(inst), clesReliees: this.clesReliees(inst.id),
       ext: { name: m.name, icon: m.icon, description: m.description, categorie: categorieDe(m), capabilities: m.capabilities, counts: { triggers: m.triggers.length, actions: m.actions.length, probes: m.probes.length } } };
   }
 
@@ -1341,12 +1341,12 @@ export class Services {
   }
 
   setStatus(instId, status, detail = null) {
-    const cur = this.db.get('SELECT name, status, status_detail FROM instances WHERE id=?', instId);
+    const cur = this.db.get('SELECT name, status, status_detail, status_since FROM instances WHERE id=?', instId), now = Date.now();
     if (!cur || (cur.status === status && cur.status_detail === detail)) return;
-    this.db.run('UPDATE instances SET status=?, status_detail=? WHERE id=?', status, detail, instId);
+    this.db.run('UPDATE instances SET status=?, status_detail=?, status_since=? WHERE id=?', status, detail, cur.status === status ? cur.status_since : now, instId);
     this.bus.emit('instance', { id: instId, status, detail });
     if (cur.status === 'online' && status === 'offline') this.bus.emit('hub.event', { event: 'service.unreachable', instanceId: instId, name: cur.name, detail });
-    if (cur.status === 'offline' && status === 'online') this.bus.emit('hub.event', { event: 'service.back', instanceId: instId, name: cur.name });
+    if (cur.status === 'offline' && status === 'online') this.bus.emit('hub.event', { event: 'service.back', instanceId: instId, name: cur.name, downFor: cur.status_since ? Math.round((now - cur.status_since) / 1000) : null });
   }
 
   async checkAll() {

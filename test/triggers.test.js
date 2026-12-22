@@ -245,18 +245,22 @@ test('a burst of events is worked through, five at a time, none dropped; beyond 
   b.fin();
 });
 
-test('a service that goes down, then comes back, is announced by its name', () => {
+test('a service that goes down, then comes back, is announced by its name, with how long it was away', t => {
   const b = banc(lecture);
   const seen = [];
   b.db.run("INSERT INTO instances(id,ext_id,name,version,mode,url,status,config,manifest,created) VALUES('i_demo','demo','demo','1.0.0','remote','http://192.0.2.10','online','{}','{}',0)");
   const s = Object.assign(Object.create(Services.prototype), { db: b.db, bus: { emit: (ev, d) => ev === 'hub.event' && seen.push(d) } });
+  t.mock.timers.enable({ apis: ['Date'], now: 1000 });
   s.setStatus('i_demo', 'offline', 'ECONNREFUSED');
+  t.mock.timers.setTime(61_000);
   s.setStatus('i_demo', 'offline', 'ETIMEDOUT');
+  t.mock.timers.setTime(7_501_000);
   s.setStatus('i_demo', 'online');
   assert.deepEqual(seen, [
     { event: 'service.unreachable', instanceId: 'i_demo', name: 'demo', detail: 'ECONNREFUSED' },
-    { event: 'service.back', instanceId: 'i_demo', name: 'demo' },
+    { event: 'service.back', instanceId: 'i_demo', name: 'demo', downFor: 7500 },
   ]);
+  assert.equal(b.db.get("SELECT status_since FROM instances WHERE id='i_demo'").status_since, 7_501_000);
   b.fin();
 });
 

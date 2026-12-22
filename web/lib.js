@@ -89,6 +89,13 @@ export const when = ts => {
   if (diff < 86400) return `il y a ${Math.floor(diff / 3600)} h`;
   return d.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 };
+// 5400000 → « 1 h 30 min ».
+const duree = ms => {
+  const s = Math.max(0, Math.round(ms / 1000)), m = Math.round(s / 60);
+  return s < 60 ? `${s} s` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 && m < 2880 ? ` ${String(m % 60).padStart(2, '0')} min` : ''}`;
+};
+/** Sous l'état d'un service : depuis quand il ne va pas, puis pourquoi. */
+export const precision = i => [['offline', 'error'].includes(i.status) && i.statusSince ? `depuis ${duree(Date.now() - i.statusSince)}` : '', i.statusDetail].filter(Boolean).join(' · ');
 export const hhmm = ts => (ts ? new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—');
 
 // Modale
@@ -355,6 +362,8 @@ export function bindRiches(root) {
 }
 
 function selectFrom(idAttr, f, v, list) {
+  // Une valeur hors de la liste (une expression, un service retiré) reste affichée : l'enregistrement ne la perd pas.
+  if (v && !list.some(o => String(o.value) === String(v))) list = [{ value: v, label: String(v).includes('{{') ? v : `${v} (introuvable)` }, ...list];
   return html`<select class="field" id=${idAttr} data-key=${f.key} data-type=${f.type}><option value="">${f.required ? 'Choisir…' : '—'}</option>${list.map(o => html`<option value=${o.value} selected=${String(o.value) === String(v ?? '')}>${o.label}</option>`)}</select>`;
 }
 
