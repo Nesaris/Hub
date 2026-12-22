@@ -6,12 +6,17 @@ import { exigerOuvert } from '../coupure.js';
 
 const MAX_STEPS = 500;
 const WF_TIMEOUT = 15 * 60e3;
+// A burst (an attack, a storm of alerts) is worked through five executions at a
+// time; up to a hundred wait for their turn instead of being dropped.
+const MAX_PARALLEL = 5, MAX_BACKLOG = 100;
 
 export class Engine {
   constructor({ db, audit, bus, store, services, runtime, ai, vault }) {
     Object.assign(this, { db, audit, bus, store, services, runtime, ai, vault });
     this.running = new Map();
     this.concurrency = new Map();
+    this.backlog = new Map(); // workflowId -> [{ exId, resolve }]
+    this.overflow = new Set(); // workflows whose line is full, said once per burst
     this.kv = {
       get: k => db.get('SELECT value FROM kv WHERE key=?', k)?.value ?? null,
       set: (k, v) => db.run('INSERT INTO kv(key,value,updated) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated=excluded.updated', k, v, Date.now()),
@@ -30,18 +35,48 @@ export class Engine {
     exigerOuvert(this.db, 'workflows');
     const w = this.db.get('SELECT id, name, version, enabled FROM workflows WHERE id=?', workflowId);
     if (!w) throw new HttpError(404, 'Workflow introuvable');
-    const active = this.concurrency.get(workflowId) || 0;
-    if (active >= 5 && mode === 'live') { log.warn('exécution ignorée (5 en cours)', w.name); return null; }
+    if (mode === 'live' && (this.backlog.get(workflowId)?.length || 0) >= MAX_BACKLOG) {
+      if (!this.overflow.has(workflowId)) {
+        this.overflow.add(workflowId);
+        log.warn('exécutions ignorées', w.name, `${MAX_BACKLOG} attendent déjà leur tour`);
+        this.audit.write('hub', 'workflow.débordement', w.name, { en_attente: MAX_BACKLOG });
+      }
+      if (wait) throw new HttpError(429, `« ${w.name} » est débordé : ${MAX_BACKLOG} exécutions attendent déjà leur tour`);
+      return null;
+    }
     const exId = id('x_');
     const state = { nodes: {}, steps: 0, depth };
     this.db.run('INSERT INTO executions(id,workflow_id,version,status,mode,trigger_node,trigger_data,state,started) VALUES(?,?,?,?,?,?,?,?,?)',
       exId, workflowId, w.version, 'running', mode, triggerNodeId, JSON.stringify(data ?? {}), JSON.stringify(state), Date.now());
     this.bus.emit('execution', { id: exId, workflowId, status: 'running' });
-    const p = this.run(exId);
+    const p = mode === 'live' ? this.launch(workflowId, exId) : this.run(exId);
     if (wait) return p;
     p.catch(e => log.error('exécution', exId, e.message));
     return { id: exId };
   }
+
+  /** Runs now, or in turn when the workflow is already busy. The execution is
+   *  recorded either way: it survives a restart of the Hub. */
+  launch(workflowId, exId) {
+    if (this.stopped) return Promise.resolve({ id: exId, status: 'running' });
+    if ((this.concurrency.get(workflowId) || 0) < MAX_PARALLEL) return this.run(exId);
+    if (!this.backlog.has(workflowId)) this.backlog.set(workflowId, []);
+    return new Promise(resolve => this.backlog.get(workflowId).push({ exId, resolve }));
+  }
+  /** The next one in line, if there is room. Its clock starts now, not when it joined the line. */
+  next(workflowId) {
+    const line = this.backlog.get(workflowId);
+    if (!line?.length || (this.concurrency.get(workflowId) || 0) >= MAX_PARALLEL) return;
+    const { exId, resolve } = line.shift();
+    if (!line.length) { this.backlog.delete(workflowId); this.overflow.delete(workflowId); }
+    this.db.run('UPDATE executions SET started=? WHERE id=?', Date.now(), exId);
+    const run = this.run(exId);
+    run.catch(() => this.next(workflowId)); // gone since (workflow removed): on to the next
+    resolve(run);
+  }
+
+  /** The Hub is stopping: what waits stays recorded and is taken up at the next start. */
+  stop() { this.stopped = true; this.backlog.clear(); }
 
   async runSub(workflowId, data, depth) {
     const w = this.db.get('SELECT graph FROM workflows WHERE id=?', workflowId);
@@ -149,6 +184,7 @@ export class Engine {
       finalStatus = 'error'; finalError = e.message;
     } finally {
       this.concurrency.set(ex.workflow_id, Math.max(0, (this.concurrency.get(ex.workflow_id) || 1) - 1));
+      this.next(ex.workflow_id);
     }
     this.save(exId, st, finalStatus, { error: finalError, finished: Date.now() });
     this.bus.emit('execution', { id: exId, workflowId: ex.workflow_id, status: finalStatus, error: finalError });
@@ -302,9 +338,9 @@ export class Engine {
 
   // au démarrage : reprise des exécutions interrompues
   resume() {
-    for (const ex of this.db.all(`SELECT id FROM executions WHERE status='running'`)) {
+    for (const ex of this.db.all(`SELECT id, workflow_id FROM executions WHERE status='running' ORDER BY started`)) {
       log.info('reprise de l’exécution', ex.id);
-      this.run(ex.id).catch(e => log.error(e.message));
+      this.launch(ex.workflow_id, ex.id).catch(e => log.error(e.message));
     }
   }
 

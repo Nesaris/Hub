@@ -1,6 +1,6 @@
 // Stockage, validation et versions des workflows.
 import { NODE_DEFS, COMMON_SETTINGS, outputsOf } from './nodes.js';
-import { HttpError, id } from '../util/common.js';
+import { HttpError, id, log } from '../util/common.js';
 
 const MAX_NODES = 200;
 
@@ -341,7 +341,8 @@ export class WorkflowStore {
       if (graph) this.db.run('INSERT INTO workflow_versions VALUES(?,?,?,?,?)', wid, version, JSON.stringify(g), actor, Date.now());
     });
     this.audit.write(actor, 'workflow.modifié', nm, { id: wid, version });
-    if (cur.enabled && graph) { await this.triggers.deactivate(wid); await this.triggers.activate(wid); }
+    // Saved either way: triggers that cannot be armed yet are tried again.
+    if (cur.enabled && graph) await this.triggers.activate(wid).catch(e => log.warn('activation', nm, e.message));
     this.bus.emit('workflow', { id: wid });
     return { workflow: this.get(wid), problems: graph ? this.validate(graph, { forEnable: true }) : [] };
   }

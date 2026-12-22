@@ -1341,11 +1341,12 @@ export class Services {
   }
 
   setStatus(instId, status, detail = null) {
-    const cur = this.db.get('SELECT status, status_detail FROM instances WHERE id=?', instId);
+    const cur = this.db.get('SELECT name, status, status_detail FROM instances WHERE id=?', instId);
     if (!cur || (cur.status === status && cur.status_detail === detail)) return;
     this.db.run('UPDATE instances SET status=?, status_detail=? WHERE id=?', status, detail, instId);
     this.bus.emit('instance', { id: instId, status, detail });
-    if (cur.status === 'online' && status === 'offline') this.bus.emit('hub.event', { event: 'service.unreachable', instanceId: instId, detail });
+    if (cur.status === 'online' && status === 'offline') this.bus.emit('hub.event', { event: 'service.unreachable', instanceId: instId, name: cur.name, detail });
+    if (cur.status === 'offline' && status === 'online') this.bus.emit('hub.event', { event: 'service.back', instanceId: instId, name: cur.name });
   }
 
   async checkAll() {

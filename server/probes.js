@@ -25,8 +25,11 @@ export class Probes {
 
   schedule(instId, probe, key, delay = 2000 + Math.random() * 5000) {
     const t = setTimeout(async () => {
+      // The probe is read from the manifest each time: an update of the
+      // service may have changed its request or its thresholds, or removed it.
       let inst;
-      try { inst = this.services.get(instId); } catch { this.timers.delete(key); return; }
+      try { inst = this.services.get(instId); probe = inst.manifest.probes.find(p => p.id === probe.id); } catch { probe = null; }
+      if (!probe) { this.timers.delete(key); return; }
       if (inst.status === 'online') await this.read(inst, probe).catch(e => log.debug('sonde', inst.name, probe.id, e.message));
       if (this.timers.has(key)) this.schedule(instId, probe, key, Math.max(10000, parseDuration(probe.interval, 60000)) * (0.95 + Math.random() * 0.1));
     }, delay);

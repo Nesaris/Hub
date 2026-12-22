@@ -13,12 +13,21 @@ import { coupure, exigerOuvert } from './coupure.js';
 // une seule fois, à sa création (nouveauSecret).
 const secretNeuf = () => crypto.randomBytes(24).toString('base64url');
 
+// A workflow that could not be armed is tried again after a minute, then less
+// and less often, every half hour at most.
+const RETRY_FIRST = 60000, RETRY_MAX = 30 * 60000;
+
 export class Triggers {
   constructor({ db, bus, audit, store, engine, services, runtime, vault }) {
     Object.assign(this, { db, bus, audit, store, engine, services, runtime, vault });
     // Secrets d'avant le scellement : scellés une fois pour toutes.
     for (const s of db.all("SELECT id, secret FROM subscriptions WHERE secret NOT LIKE 'v1:%'")) db.run('UPDATE subscriptions SET secret=? WHERE id=?', vault.seal(s.secret), s.id);
     this.active = new Map(); // workflowId -> [cleanup fns]
+    // Workflows switched on whose triggers could not be armed (a service still
+    // starting after a reboot, for instance): tried again when that service
+    // answers, and on a timer in the meantime.
+    this.waiting = new Map(); // workflowId -> { nodeId, instanceId, error, next, delay }
+    this.queues = new Map(); // workflowId -> last change under way
     this.cronJobs = new Map(); // key -> {fields, fire}
     this.listeners = new Map(); // key -> {event, fn}
     this.probeState = new Map();
@@ -29,6 +38,16 @@ export class Triggers {
     bus.on('probe', s => this.onProbe(s));
     bus.on('execution.finished', e => this.emitTo('workflow', e));
     bus.on('hub.event', e => this.emitTo('hub', e));
+    bus.on('instance', e => { if (e.status === 'online') this.rearm({ instanceId: e.id }); });
+  }
+
+  /** One change at a time for a workflow: armed twice at once, it would run twice. */
+  inTurn(workflowId, fn) {
+    const turn = (this.queues.get(workflowId) || Promise.resolve()).catch(() => {}).then(fn);
+    const done = () => { if (this.queues.get(workflowId) === turn) this.queues.delete(workflowId); };
+    this.queues.set(workflowId, turn);
+    turn.then(done, done);
+    return turn;
   }
 
   async activateAll() {
@@ -41,79 +60,142 @@ export class Triggers {
     return this.engine.start(workflowId, nodeId, data).catch(e => log.error('déclenchement', workflowId, e.message));
   }
 
-  async activate(workflowId) {
-    await this.deactivate(workflowId);
+  activate(workflowId) { return this.inTurn(workflowId, () => this.arm(workflowId)); }
+
+  async arm(workflowId) {
+    const before = this.waiting.get(workflowId);
+    // First time since the Hub started: what a poll had already seen is kept,
+    // so that what happened while the Hub was stopped is not lost.
+    await this.disarm(workflowId, { keep: !this.active.has(workflowId) });
     const w = this.store.get(workflowId, { reveal: true });
     const cleanups = [];
     for (const n of w.graph.nodes) {
       if (!NODE_DEFS[n.type]?.trigger) continue;
-      const key = `${workflowId}:${n.id}`;
-      const p = n.params || {};
-      switch (n.type) {
-        case 'trigger.manual': break;
-        case 'trigger.webhook': {
-          const sub = this.ensureSubscription(workflowId, n.id, 'webhook');
-          cleanups.push(() => {});
-          log.debug('webhook prêt', sub.id);
-          break;
+      try { await this.armNode(workflowId, n, cleanups); }
+      catch (e) {
+        // All or nothing: with half of its triggers armed, a workflow would run
+        // while it is shown as off.
+        await this.undo(cleanups);
+        if (!w.enabled) this.forget(workflowId);
+        else {
+          const delay = Math.min(before ? before.delay * 2 : RETRY_FIRST, RETRY_MAX);
+          this.waiting.set(workflowId, { nodeId: n.id, instanceId: n.instanceId || null, error: e.message, delay, next: Date.now() + delay });
         }
-        case 'trigger.cron': {
-          const fields = parseCron(p.expr || '*/5 * * * *');
-          this.cronJobs.set(key, { fields, fire: () => this.fire(workflowId, n.id, { at: new Date().toISOString(), expr: p.expr }) });
-          cleanups.push(() => this.cronJobs.delete(key));
-          break;
-        }
-        case 'trigger.interval': {
-          const ms = Math.max(10000, parseDuration(p.every, 600000));
-          const t = setInterval(() => this.fire(workflowId, n.id, { at: new Date().toISOString() }), ms);
-          cleanups.push(() => clearInterval(t));
-          break;
-        }
-        case 'trigger.poll': cleanups.push(this.startPoll(workflowId, n, { url: p.url, headers: p.headers, every: p.every, items: p.items, dedupe: p.dedupe })); break;
-        case 'trigger.probe': {
-          this.listeners.set(key, { event: 'probe', fn: s => this.checkProbe(workflowId, n, s) });
-          cleanups.push(() => { this.listeners.delete(key); this.probeState.delete(key); });
-          break;
-        }
-        case 'trigger.workflow':
-          this.listeners.set(key, { event: 'workflow', fn: e => {
-            if (e.workflowId === workflowId) return;
-            if (p.workflow && p.workflow !== e.workflowId) return;
-            if (p.status && p.status !== 'any' && p.status !== e.status) return;
-            this.fire(workflowId, n.id, e);
-          } });
-          cleanups.push(() => this.listeners.delete(key));
-          break;
-        case 'trigger.hub':
-          this.listeners.set(key, { event: 'hub', fn: e => { if (e.event === p.event) this.fire(workflowId, n.id, e); } });
-          cleanups.push(() => this.listeners.delete(key));
-          break;
-        case 'trigger.service': cleanups.push(await this.startServiceTrigger(workflowId, n)); break;
+        throw e;
       }
     }
     this.active.set(workflowId, cleanups);
   }
 
-  async deactivate(workflowId, { local = false } = {}) {
-    for (const c of this.active.get(workflowId) || []) { try { await c(local); } catch (e) { log.warn('désactivation', e.message); } }
+  /** The workflows still waiting: those of a service that has just come back, or those whose time has come. */
+  async rearm({ instanceId = null, now = Date.now() } = {}) {
+    for (const [wid, w] of [...this.waiting]) {
+      if (instanceId ? w.instanceId !== instanceId : w.next > now) continue;
+      await this.inTurn(wid, async () => {
+        if (!this.waiting.has(wid)) return; // switched off, removed or armed since
+        const row = this.db.get('SELECT name, enabled FROM workflows WHERE id=?', wid);
+        if (!row?.enabled) { this.waiting.delete(wid); return; }
+        await this.arm(wid);
+        log.info('activation', `${row.name} : déclencheurs armés, le service répond`);
+      }).catch(e => log.debug('activation', wid, e.message));
+    }
+  }
+
+  async armNode(workflowId, n, cleanups) {
+    const key = `${workflowId}:${n.id}`;
+    const p = n.params || {};
+    switch (n.type) {
+      case 'trigger.manual': break;
+      case 'trigger.webhook': {
+        const sub = this.ensureSubscription(workflowId, n.id, 'webhook');
+        cleanups.push(() => {});
+        log.debug('webhook prêt', sub.id);
+        break;
+      }
+      case 'trigger.cron': {
+        const fields = parseCron(p.expr || '*/5 * * * *');
+        this.cronJobs.set(key, { fields, fire: () => this.fire(workflowId, n.id, { at: new Date().toISOString(), expr: p.expr }) });
+        cleanups.push(() => this.cronJobs.delete(key));
+        break;
+      }
+      case 'trigger.interval': {
+        cleanups.push(this.startInterval(workflowId, n, Math.max(10000, parseDuration(p.every, 600000))));
+        break;
+      }
+      case 'trigger.poll': cleanups.push(this.startPoll(workflowId, n, { url: p.url, headers: p.headers, every: p.every, items: p.items, dedupe: p.dedupe })); break;
+      case 'trigger.probe': {
+        this.listeners.set(key, { event: 'probe', fn: s => this.checkProbe(workflowId, n, s) });
+        cleanups.push(() => { this.listeners.delete(key); this.probeState.delete(key); });
+        break;
+      }
+      case 'trigger.workflow':
+        this.listeners.set(key, { event: 'workflow', fn: e => {
+          if (e.workflowId === workflowId) return;
+          if (p.workflow && p.workflow !== e.workflowId) return;
+          if (p.status && p.status !== 'any' && p.status !== e.status) return;
+          this.fire(workflowId, n.id, e);
+        } });
+        cleanups.push(() => this.listeners.delete(key));
+        break;
+      case 'trigger.hub':
+        this.listeners.set(key, { event: 'hub', fn: e => { if (e.event === p.event) this.fire(workflowId, n.id, e); } });
+        cleanups.push(() => this.listeners.delete(key));
+        break;
+      case 'trigger.service': cleanups.push(await this.startServiceTrigger(workflowId, n)); break;
+    }
+  }
+
+  async undo(cleanups, local = false) {
+    for (const c of cleanups) { try { await c(local); } catch (e) { log.warn('désactivation', e.message); } }
+  }
+
+  deactivate(workflowId, opts) { return this.inTurn(workflowId, () => this.disarm(workflowId, opts)); }
+
+  async disarm(workflowId, { local = false, keep = false } = {}) {
+    await this.undo(this.active.get(workflowId) || [], local);
     this.active.delete(workflowId);
-    if (local) return;
-    this.active.delete(workflowId);
-    const subs = this.db.all('SELECT * FROM subscriptions WHERE workflow_id=?', workflowId);
-    this.db.run('DELETE FROM subscriptions WHERE workflow_id=? AND kind != ?', workflowId, 'webhook');
-    // les webhooks libres gardent leur URL tant que le nœud existe
+    this.waiting.delete(workflowId);
+    if (!local) this.forget(workflowId, keep);
+  }
+
+  /** Drops what the triggers of a workflow remember. A free webhook keeps its
+   *  address as long as its block exists. */
+  forget(workflowId, keep = false) {
     const w = this.db.get('SELECT graph FROM workflows WHERE id=?', workflowId);
     const ids = new Set(w ? JSON.parse(w.graph).nodes.map(n => n.id) : []);
-    for (const s of subs) if (s.kind === 'webhook' && !ids.has(s.node_id)) this.db.run('DELETE FROM subscriptions WHERE id=?', s.id);
+    for (const s of this.db.all('SELECT id, node_id, kind FROM subscriptions WHERE workflow_id=?', workflowId))
+      if (!ids.has(s.node_id) || !(keep || s.kind === 'webhook')) this.db.run('DELETE FROM subscriptions WHERE id=?', s.id);
   }
 
   emitTo(event, payload) {
     for (const l of this.listeners.values()) if (l.event === event) { try { l.fn(payload); } catch (e) { log.warn(e.message); } }
   }
 
+  /** An interval picks up where it was after a restart of the Hub, and may be
+   *  longer than the 24 days a single timer can hold. */
+  startInterval(workflowId, n, ms) {
+    const key = `interval:${workflowId}:${n.id}`, { kv } = this.engine;
+    let kept = null, timer;
+    try { kept = JSON.parse(kv.get(key)); } catch { /* starts from now */ }
+    const now = Date.now();
+    // Due while the Hub was stopped: once, after leaving the services time to start.
+    let next = kept?.ms === ms && kept.next <= now + ms ? Math.max(kept.next, now + Math.min(ms, 60000)) : now + ms;
+    const plan = () => { kv.set(key, JSON.stringify({ ms, next })); wait(); };
+    const wait = () => { timer = setTimeout(tick, Math.min(Math.max(next - Date.now(), 0), 2 ** 31 - 1)); };
+    const tick = () => {
+      if (Date.now() < next) { wait(); return; }
+      next = Math.max(next + ms, Date.now() + ms / 2);
+      plan();
+      this.fire(workflowId, n.id, { at: new Date().toISOString() });
+    };
+    plan();
+    return local => { clearTimeout(timer); if (!local) kv.del(key); };
+  }
+
   cronTick(now = Date.now()) {
     const minute = Math.floor(now / 60000);
     if (minute === this.lastMinute) return;
+    if (this.waiting.size) this.rearm({ now });
     // A minute missed while the machine was busy or asleep is caught up, five
     // at most, and a schedule runs once for all of them.
     const from = this.lastMinute < 0 ? minute : Math.max(this.lastMinute + 1, minute - 4);
@@ -207,14 +289,23 @@ export class Triggers {
   }
 
   // ---- déclencheurs de service ----
-  async startServiceTrigger(workflowId, n) {
+  /** Read again each time it is used: the address, the token or the manifest
+   *  of a service may change while a workflow is on. */
+  serviceTrigger(n) {
     const inst = this.services.get(n.instanceId);
     const def = inst.manifest.triggers.find(t => t.id === n.ref);
     if (!def) throw new HttpError(400, `Déclencheur ${n.ref} absent de ${inst.name}`);
-    const d = def.delivery;
+    return { inst, d: def.delivery };
+  }
+
+  async startServiceTrigger(workflowId, n) {
+    const { inst, d } = this.serviceTrigger(n);
     const params = n.params || {};
     if (d.type === 'poll') {
-      return this.startPoll(workflowId, n, { inst, request: d.request, every: d.interval, items: d.items, dedupe: d.dedupeKey, cursor: d.cursor, params });
+      return this.startPoll(workflowId, n, { every: d.interval, params, service: () => {
+        const { inst, d } = this.serviceTrigger(n);
+        return { inst, request: d.request, items: d.items, dedupe: d.dedupeKey, cursor: d.cursor };
+      } });
     }
     if (d.type === 'webhook') {
       const sub = this.ensureSubscription(workflowId, n.id, 'service');
@@ -235,20 +326,21 @@ export class Triggers {
         this.db.run('DELETE FROM subscriptions WHERE id=?', sub.id);
       };
     }
-    if (d.type === 'sse' || d.type === 'websocket') return this.startStream(workflowId, n, inst, d);
+    if (d.type === 'sse' || d.type === 'websocket') return this.startStream(workflowId, n);
     throw new HttpError(400, `Livraison non gérée : ${d.type}`);
   }
 
-  startPoll(workflowId, n, o) {
+  startPoll(workflowId, n, opts) {
     const sub = this.ensureSubscription(workflowId, n.id, 'poll');
     let state = sub.state, stopped = false, timer;
-    const every = Math.max(10000, parseDuration(o.every, 60000));
+    const every = Math.max(10000, parseDuration(opts.every, 60000));
     const tick = async () => {
       if (stopped) return;
       if (coupure(this.db).workflows) { timer = setTimeout(tick, every); return; }
       try {
+        const o = opts.service ? opts.service() : opts;
         let data;
-        if (o.inst) data = await this.runtime.request(o.inst, o.request, { params: o.params, state, timeout: 20000 });
+        if (o.inst) data = await this.runtime.request(o.inst, o.request, { params: opts.params, state, timeout: 20000 });
         else {
           const res = await sortir(String(o.url), { headers: o.headers || {}, signal: AbortSignal.timeout(20000) });
           if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -262,7 +354,9 @@ export class Triggers {
           const k = JSON.stringify(o.dedupe ? jsonPath(it, o.dedupe) : it);
           if (!seen.has(k)) { seen.add(k); fresh.push(it); }
         }
-        const first = !state.initialized;
+        // Nothing to compare with yet, or a stop of more than a day: taken note
+        // of, not announced as news.
+        const first = !state.initialized || Date.now() - (state.lastPoll || 0) > 864e5;
         state = { ...state, initialized: true, seen: [...seen].slice(-2000), lastPoll: Date.now(), error: null };
         if (o.cursor) { const c = jsonPath(data, o.cursor); if (c != null) state.cursor = c; }
         this.saveState(sub.id, state);
@@ -278,10 +372,9 @@ export class Triggers {
     return () => { stopped = true; clearTimeout(timer); };
   }
 
-  startStream(workflowId, n, inst, d) {
+  startStream(workflowId, n) {
     let stopped = false, ws = null, ctrl = null, delay = 1000;
-    const url = inst.url.replace(/\/$/, '') + d.path;
-    const handle = msg => {
+    const handle = (msg, d) => {
       let data = msg; try { data = JSON.parse(msg); } catch { data = { message: msg }; }
       if (d.filter && typeof data === 'object') {
         const m = /^\s*([$\w.[\]'"]+)\s*(==|!=)\s*['"]?([^'"]*)['"]?\s*$/.exec(d.filter);
@@ -289,10 +382,12 @@ export class Triggers {
       }
       this.fire(workflowId, n.id, data);
     };
-    const token = this.runtime.context(inst).service.token;
     const connect = async () => {
       while (!stopped) {
         try {
+          const { inst, d } = this.serviceTrigger(n);
+          const url = inst.url.replace(/\/$/, '') + d.path;
+          const token = this.runtime.context(inst).service.token;
           if (d.type === 'websocket') {
             // WebSocket n'accepte pas d'adresse épinglée : l'hôte, celui du
             // service connecté par un administrateur, est au moins contrôlé.
@@ -300,7 +395,7 @@ export class Triggers {
             await new Promise((resolve, reject) => {
               ws = new WebSocket(url.replace(/^http/, 'ws') + (token ? (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token) : ''));
               ws.onopen = () => { delay = 1000; };
-              ws.onmessage = ev => handle(typeof ev.data === 'string' ? ev.data : '');
+              ws.onmessage = ev => handle(typeof ev.data === 'string' ? ev.data : '', d);
               ws.onclose = resolve; ws.onerror = () => reject(new Error('websocket'));
             });
           } else {
@@ -317,11 +412,11 @@ export class Triggers {
                 const block = buf.slice(0, i); buf = buf.slice(i + 2);
                 let ev = 'message'; const lines = [];
                 for (const l of block.split('\n')) { if (l.startsWith('event:')) ev = l.slice(6).trim(); else if (l.startsWith('data:')) lines.push(l.slice(5).trimStart()); }
-                if (lines.length && (!d.event || d.event === ev)) handle(lines.join('\n'));
+                if (lines.length && (!d.event || d.event === ev)) handle(lines.join('\n'), d);
               }
             }
           }
-        } catch (e) { if (!stopped) log.debug('flux', inst.name, e.message); }
+        } catch (e) { if (!stopped) log.debug('flux', n.name, e.message); }
         if (stopped) break;
         await sleep(delay); delay = Math.min(delay * 2, 60000);
       }
@@ -354,13 +449,22 @@ export class Triggers {
   }
 
   status(workflowId) {
-    return this.db.all('SELECT id, node_id, kind, state, created FROM subscriptions WHERE workflow_id=?', workflowId).map(s => {
+    const rows = this.db.all('SELECT id, node_id, kind, state, created FROM subscriptions WHERE workflow_id=?', workflowId).map(s => {
       const st = JSON.parse(s.state);
       return { id: s.id, nodeId: s.node_id, kind: s.kind, lastPoll: st.lastPoll, error: st.error, url: s.kind === 'webhook' ? `${config.publicUrl}/hooks/${s.id}` : undefined };
     });
+    // Not armed yet: said on the block that holds everything back.
+    const w = this.waiting.get(workflowId);
+    if (w) rows.unshift({ id: null, nodeId: w.nodeId, kind: 'waiting', error: w.error, retry: w.next });
+    return rows;
   }
 
-  async stopAll() { clearInterval(this.cronTimer); for (const wid of [...this.active.keys()]) await this.deactivate(wid, { local: true }); }
+  async stopAll() {
+    clearInterval(this.cronTimer);
+    this.waiting.clear();
+    for (const wid of [...this.active.keys()]) await this.deactivate(wid, { local: true });
+    this.engine.stop();
+  }
 }
 
 function checkSig(header, raw, secret, prefix) {

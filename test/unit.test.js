@@ -124,7 +124,7 @@ test('cron : à l’heure de l’utilisateur, changements d’heure compris', ()
 test('cron : une minute sautée est rattrapée, une seule fois', async () => {
   const { Triggers } = await import('../server/triggers.js');
   const t = Object.create(Triggers.prototype), runs = [];
-  Object.assign(t, { lastMinute: -1, cronJobs: new Map([['a', { fields: parseCron('* * * * *'), fire: () => runs.push('a') }], ['b', { fields: parseCron('2 * * * *'), fire: () => runs.push('b') }]]) });
+  Object.assign(t, { lastMinute: -1, waiting: new Map(), cronJobs: new Map([['a', { fields: parseCron('* * * * *'), fire: () => runs.push('a') }], ['b', { fields: parseCron('2 * * * *'), fire: () => runs.push('b') }]]) });
   const h = Date.UTC(2026, 0, 5, 10);
   t.cronTick(h + 60e3); t.cronTick(h + 75e3);
   assert.deepEqual(runs, ['a'], 'une fois par minute, même vue deux fois');
