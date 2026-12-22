@@ -612,6 +612,9 @@ table.journal th{padding-top:14px}
 .vcarte.on .vp-av .ini{display:none}
 .vcarte.on .vp-av .ok{display:grid}
 
+/* Les avis ne recouvrent pas la saisie de l'assistant : à côté du panneau, ou en haut quand il prend l'écran. */
+body:has(#aiPanel) .toasts{right:420px}
+
 /* ---------- largeurs ---------- */
 /* La coque : au-dessus de 1100 px, l'assistant est un panneau ; en dessous,
    il passe par-dessus la page ; au téléphone, il prend tout l'écran. */
@@ -620,6 +623,7 @@ table.journal th{padding-top:14px}
 }
 @media (max-width:760px){
   .ai{top:8px;right:8px;bottom:8px;left:8px;width:auto}
+  body:has(#aiPanel) .toasts{right:16px;bottom:auto;top:76px}
   .app.editing .top{display:flex}
 }
 @media (min-width:1101px){

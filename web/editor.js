@@ -4,6 +4,7 @@ import { $, $$, html, poser, GET, POST, PUT, DEL, toast, fail, modal, confirmBox
 
 export const NODE_W = 216;
 const LOIN = 0.2;   // « Tout afficher » montre tout, même un long workflow sur un téléphone
+const LISIBLE = 0.7;   // à l'ouverture sur un téléphone : lisible, depuis le début
 
 /* Un graphe venu d'ailleurs (IA, import) peut avoir des positions absentes,
    « NaN », ou collées au bord gauche — sous la palette, invisibles. On les
@@ -363,6 +364,13 @@ export async function openEditor(stage, wfId, app, draft = null) {
     viser(x, y, left + Math.max(0, (aw - w * E.zoom) / 2), top + Math.max(0, (ah - h * E.zoom) * 0.4));
   }
 
+  /* À l'ouverture : tout le workflow. La liste des nœuds se range si c'est elle qui le rend trop petit. */
+  function cadrer() {
+    const large = $('#cvw')?.clientWidth > 760;
+    fit(E.graph.nodes, large ? LOIN : LISIBLE);
+    if (large && E.palOpen && E.graph.nodes.length && E.zoom < 0.6) { E.palOpen = false; fit(); }
+  }
+
   function moreMenu() {
     modal({ title: 'Workflow', sub: E.name, body: html`
       <div class="row"><button class="btn" data-m="versions">${I('clock', 14)}Versions</button><button class="btn" data-m="export">${I('export', 14)}Exporter en JSON</button><button class="btn danger" data-m="delete">Supprimer le workflow</button></div>
@@ -601,13 +609,13 @@ export async function openEditor(stage, wfId, app, draft = null) {
       render();
     }, 150);
   };
-  if (draft) return { E, render, fit, vers, defOf, uniqueName, source, isDirty: () => false };
+  if (draft) return { E, render, fit, cadrer, vers, defOf, uniqueName, source, isDirty: () => false };
   app.on('execution', onExec);
   app.on('execution.node', onExec);
   app.on('workflow', async ev => { if (ev.id === wfId && !E.dirty && $('#edbody')) { await reload(); render(); } });
 
   render();
-  requestAnimationFrame(() => fit());
+  requestAnimationFrame(cadrer);
   window.onbeforeunload = () => (E.dirty ? true : undefined);
   return { isDirty: () => E.dirty };
 }

@@ -145,7 +145,7 @@ export async function openDraft(stage, app, o) {
     Object.assign(E, { name: frames[i].name, graph: structuredClone(frames[i].graph), problems: frames[i].problems, building: false, ghost: null, arm: null, sel: null, palOpen: false, panel: wide() ? 'steps' : null });
     describe();
     render();
-    ed.fit();
+    ed.cadrer();
   }
 
   // The workflow as it was, or an empty plan. Blocks that stay are already where they will be.
