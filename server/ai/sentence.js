@@ -3,9 +3,11 @@
 // and gives back a structured request. French and English, no model involved.
 //
 // What keeps it honest: every word has to be accounted for. Whatever the
-// sentence says that this reader does not know (« sauf la nuit », « only the
+// sentence says that this reader does not know (« sauf si je dors », « only the
 // Apple ones ») stays on the table, and the request is given up rather than
 // built wrong. A model, or the person, takes it from there.
+
+import { DAYTIME, NIGHT, adjust, allow, combine, instead, limit } from './window.js';
 
 const MAX = 400;
 const QUOTE = '\u0001', SERVICE = '\u0002', NOTIFY = '\u0003', ACCOUNT = '\u0004';
@@ -65,7 +67,7 @@ const number = s => NUMBERS[s] ?? Number(String(s).replace(',', '.'));
 const DAYS = [['dimanches?', 'sundays?'], ['lundis?', 'mondays?'], ['mardis?', 'tuesdays?'], ['mercredis?', 'wednesdays?'], ['jeudis?', 'thursdays?'], ['vendredis?', 'fridays?'], ['samedis?', 'saturdays?']];
 const DAY = `(?:${DAYS.flat().join('|')})`;
 const dayOf = w => DAYS.findIndex(names => names.some(n => new RegExp(`^${n}$`).test(w)));
-const HOUR = "(?:(?<noon>midi|noon)|(?<midnight>minuit|midnight)|(?<h>\\d{1,2})(?:(?<unit>\\s*(?:heures?|h|o'clock)|\\s*:)\\s*(?<m>[0-5]\\d)?)?(?:\\s*(?<ampm>am|pm|a\\.m\\.?|p\\.m\\.?))?)(?![\\d%])"
+const HOUR = "(?:(?<noon>midi|noon)|(?<midnight>minuit|midnight)|(?<h>\\d{1,2})(?:(?<unit>\\s*(?:heures?|h|o'clock)|\\s*:)(?:\\s*(?<m>[0-5]\\d))?)?(?:\\s*(?<ampm>am|pm|a\\.m\\.?|p\\.m\\.?))?)(?![\\d%])"
   + "(?:\\s+(?<more>et demie?|et quart|moins le quart))?(?:\\s+(?<part>du matin|du soir|de l'apres-midi|de la nuit|in the morning|in the evening|in the afternoon|at night))?\\b";
 const PARTS = { matin: 'morning', morning: 'morning', midi: 'noon', noon: 'noon', 'apres-midi': 'afternoon', afternoon: 'afternoon', soir: 'evening', evening: 'evening', nuit: 'night', night: 'night', minuit: 'midnight', midnight: 'midnight' };
 const partOf = w => PARTS[Object.keys(PARTS).find(k => String(w || '').includes(k))] || null;
@@ -194,6 +196,127 @@ function readSchedule(s) {
 function moments(clock, { dom, days, part }) {
   if (!clock) return [{ k: 'cron', minute: 0, hours: null, dom, days, ...(part ? { part } : {}) }];
   return uniq(clock.map(x => x.min)).map(min => ({ k: 'cron', minute: min, hours: uniq(clock.filter(x => x.min === min).map(x => x.h)).sort((a, b) => a - b), dom, days, ...(part ? { part } : {}) }));
+}
+
+// ---- Times of the week when something holds: « la nuit », « sauf entre 12 h et 14 h » ----
+const LITTLE = "(?:\\s*(?:(?:pendant|durant|during|through(?:out)?|over|dans|la|le|les|en|de|des|du|on|at|in|the|my|mes)(?![a-z0-9'])|l'))*\\s*";
+/** « la nuit dernière », « le lundi 24 »: one of them, not all. */
+const EVERY_ONE = "(?![a-z0-9'])(?!\\s+(?:\\d+(?!\\d*\\s*(?:h|:))|dernie|prochain|passee?s?\\b|suivante?s?\\b|d'apres|last|next|feries?|de (?:noel|l'an)))";
+const WORKDAYS = [1, 2, 3, 4, 5];
+const PERIODS = [
+  ["(?:heures?|horaires?) (?:de (?:bureau|travail)|ouvrees?|ouvrables?)|(?:office|business|working|work) hours", { days: WORKDAYS, hours: [9 * 60, 18 * 60] }],
+  ["semaine|week ?days?|week(?!\\s*-?ends?)|jours? (?:de (?:la )?semaine|ouvres?|ouvrables?)|(?:working|business|work) ?days?", { days: WORKDAYS }],
+  ['week-?ends?', { days: [6, 0] }],
+  ['nuits?|night(?:s|time)?|overnight', { hours: NIGHT }],
+  ["jour(?:nee)?s?(?!\\s+(?:ou|que|de)\\b)|daytime|(?<=\\b(?:during|in|by|over|through(?:out)?) (?:the )?)day", { hours: DAYTIME }],
+  ['matin(?:ee)?s?|mornings?', { hours: [6 * 60, 12 * 60] }],
+  ['midis?|lunch ?(?:time|break)', { hours: [12 * 60, 14 * 60] }],
+  ['apres[- ]midis?|afternoons?', { hours: [12 * 60, 18 * 60] }],
+  ['soir(?:ee)?s?|evenings?', { hours: [18 * 60, 0] }],
+];
+
+/** « entre 22 h et 6 h », « from 8 to 10pm », « 8h-18h », « après 22 h »: a stretch of the clock. */
+function rangeAt(s, from) {
+  const minutes = x => onTheClock(x) * 60 + x.min;
+  const word = s.at('(?:entre|de|between|from)\\s+', from), a = hourAt(s, word ? word.end : from);
+  const to = a && s.at(`\\s*(?:(?:et|a|jusqu'a|and|to|until|till?)(?![a-z0-9'])|[-–—])\\s*`, a.end), b = to && hourAt(s, to.end);
+  if (b) {
+    if (a.bare && b.bare) return null;
+    const end = minutes(b);
+    let start = minutes(a);
+    // « between 8 and 10 pm »: in the evening, both of them.
+    if (a.bare && (b.fixed || b.part) && a.h <= 12) start = [0, 12].map(h => (a.h % 12 + h) * 60 + a.min).sort((x, y) => (end - x + 1440) % 1440 - (end - y + 1440) % 1440)[0];
+    return start === end ? null : { hours: [start, end], end: b.end };
+  }
+  const edge = s.at("(?:(apres|a partir de|passe|des|after|past|from|starting(?: at)?)|avant|before)\\s+", from), x = edge && hourAt(s, edge.end);
+  // « après 22 h » is when, « après 2 h » may be how long.
+  if (!x || x.bare || (/^(?:a[pf]|pas)/.test(edge.g[0] || '') && x.h < 13 && !x.fixed && !x.part)) return null;
+  const at = minutes(x);
+  if (!edge.g[0]) return at ? { hours: [0, at], end: x.end } : null;
+  return { hours: [at, at >= 18 * 60 || at < 5 * 60 ? NIGHT[1] : 0], end: x.end };
+}
+/** Days by their names: « du lundi au vendredi », « le samedi et le dimanche ». */
+function daysAt(s, from) {
+  const range = s.at(`(${DAY})\\s*(?:au|a|to|through|until|jusqu'au|-)\\s*(${DAY})${EVERY_ONE}`, from);
+  if (range) {
+    const days = [dayOf(range.g[0])], last = dayOf(range.g[1]);
+    while (days.at(-1) !== last) days.push((days.at(-1) + 1) % 7);
+    return { days, end: range.end };
+  }
+  const list = s.at(`${DAY}(?:\\s*(?:,|et|ou|ni|and|or|nor|&)\\s*(?:(?:les?|on)\\s+)?${DAY})*${EVERY_ONE}`, from);
+  return list && { days: uniq(list.text.match(new RegExp(DAY, 'g')).map(dayOf)), end: list.end };
+}
+/** A part of the week written at this very place, days and hours together: « en semaine de 8 h à 18 h ». */
+function periodAt(s, from) {
+  let end = from, days = null, hours = null;
+  for (;;) {
+    const next = s.at('[\\s,(]*', end).end, start = s.at(LITTLE, next).end;
+    let found = daysAt(s, start);
+    for (const [words, said] of found ? [] : PERIODS) { const m = s.at(`(?:${words})${EVERY_ONE}`, start); if (m) { found = { ...said, end: m.end }; break; } }
+    found ||= rangeAt(s, next);
+    if (!found || (found.days && days) || (found.hours && hours)) break;
+    days = found.days || days; hours = found.hours || hours; end = found.end;
+  }
+  return days || hours ? { days, hours, end } : null;
+}
+
+const NOTICE = "(?:alertes?|messages?|notifications?|notifs?|alerts?)";
+const EXCEPT_WHEN = `(?<quiet>(?:\\bne\\s+(?:(?:me|nous)\\s+|m')|\\bn')(?:previen\\w*|derange\\w*|reveille\\w*|averti\\w*|alerte\\w*|notifie\\w*|envoie\\w*|embete\\w*|dis|ecris)\\s+(?:pas|plus|rien|jamais)|(?:do not|don't|never)\\s+(?:tell|disturb|bother|wake|notify|alert|ping|text|message|warn|write to)\\s+(?:me|us)(?:\\s+up)?`
+  + `|(?:arrete[rsz]?|evite[rsz]?|pas besoin|inutile) (?:de |d')(?:(?:me|nous) |m')(?:prevenir|deranger|reveiller|avertir|alerter|notifier|embeter|ecrire|envoyer (?:des? |tes |les )?${NOTICE})|stop (?:telling|waking|bothering|messaging|notifying|alerting|pinging|texting|disturbing|warning) (?:me|us)(?: up)?)`
+  + `|(?<loose>en dehors(?= de)|hors|outside(?: of)?)`
+  + `|(?<not>(?<!\\b(?:ne |n')[a-z' -]{1,25} )(?:pas|jamais)(?: (?:d'|de )${NOTICE})?|(?:aucune?|no)\\s+${NOTICE}|rien|nothing|sauf|excepte|hormis|a l'exception(?= de)|a part|ni|except(?:ing)?(?: for)?|unless|never|not|nor)`;
+/** Words that take a time out of what stands before them. */
+const BUT = /^(?:sauf|excepte|hormis|a l'exception|a part|except|unless)/;
+/** « même la nuit », « even on weekends »: that time counts too. « le même jour » says something else. */
+const EVEN_WHEN = "(?<even>(?:meme|y compris|even|including)(?=\\s+(?:l[ae]s?|en|du|de|entre|apres|avant|pendant|durant|si|quand|on|at|in|if|when|during|over|between|after|before|the|week-?ends?)(?![a-z0-9'])|\\s+l'))";
+const ANY_TIME = "[\\s,(]*\\b(?:a (?:toute|n'importe quelle) heure(?: d(?:e la journee|u jour)(?: (?:et|ou|comme) de la nuit)?)?|a tout moment|n'importe quand|tout le temps|en permanence|en continu|(?:de |le )?jour (?:et|ou|comme) (?:de |la )?nuit|(?:de |la )?nuit (?:et|ou|comme) (?:de |le )?jour|24 ?(?:h|heures) ?(?:/|sur) ?24(?:\\s*(?:,|et)?\\s*7 ?(?:j|jours) ?(?:/|sur) ?7)?|7 ?(?:j|jours) ?(?:/|sur) ?7|24 ?/ ?7|(?:at )?any ?time(?: of (?:the )?day)?(?: or night)?(?! (?:a|an|the|it|one|my|some|any|i)\\b)|at all (?:times|hours)|all the time|day (?:and|or) night|night (?:and|or) day|(?:a?round) the clock)(?![a-z0-9'])[),]?";
+const IT_IS = "(?:c'est|on est|il fait|it's|it is|we are|we're)", IF = '(?:si|quand|lorsque|if|when)';
+const ONLY_WHEN = `seulement|uniquement|exclusivement|juste|only|just|(?<!\\b(?:des|fois|aussitot|tant|alors|depuis) )que|${IF}\\s+${IT_IS}`;
+/** Where a time of the week can start without any such word in front. */
+const ON_ITS_OWN = "(?<!\\b(?:tou(?:te)?s|chaque|every|each|all|ces?|cette|this|that|next|last) )(?=(?:pendant|durant|during|over|l[ae]s?|en|dans|du|on|at|in|entre|de|between|from|apres|a partir de|passe|des|after|past|starting|avant|before|week-?ends?|week ?days?|jours? ouvr\\w+|overnight|\\d{1,2}\\s*[h:])(?![a-z])|l'|"
+  + `${DAY}\\s*(?:au|to|through|-)\\s*${DAY})`;
+
+/**
+ * Every time of the week the sentence gives, taken nowhere yet: `bare` when no
+ * word like « sauf » or « seulement » introduces it — it may be a schedule then.
+ */
+function timesOf(s) {
+  const out = [], free = (at, end) => !out.some(p => at < p.end && end > p.at);
+  const add = (at, from, flags) => {
+    let p = periodAt(s, from);
+    if (!p || !free(at, p.end)) return at;
+    for (;;) {
+      const only = s.at('\\s*,?\\s*\\b(?:seulement|uniquement|exclusivement|only)\\b(?!\\s+(?:si|if|quand|when|les|the)\\b)', p.end);
+      if (only && !flags.not && !flags.even) p.end = only.end;
+      // « si, la nuit, un appareil se connecte »: its commas go with it.
+      const open = /[,(]\s*$/.exec(s.t.slice(0, at)), close = open && s.at('\\s*[,)]', p.end);
+      if (close) { at = open.index; p.end = close.end; }
+      out.push({ at, ...p, ...flags });
+      const and = s.at("(?:\\s*,)?\\s*(?:et|ou|and|or|&)(?![a-z0-9'])", p.end), next = and && periodAt(s, and.end);
+      if (!next || !free(and.at, next.end)) return p.end;
+      at = and.at; p = next;
+    }
+  };
+  for (let from = 0, m; (m = s.find(`(?:[\\s,(]*(?<![a-z0-9'])(?:mais|et|but|and)\\s+)?(?:surtout\\s+)?(?<![a-z0-9'])(?:${EXCEPT_WHEN}|${EVEN_WHEN}|${ONLY_WHEN})(?![a-z0-9'])(?:\\s+${IF})?(?:\\s+${IT_IS})?\\s*`, from));) {
+    const not = m.n.quiet || m.n.not || m.n.loose;
+    from = Math.max(add(m.at, m.end, m.n.even ? { even: true } : not ? { not: true, ...(m.n.loose ? { loose: true } : BUT.test(not) ? { but: true } : {}) } : {}), m.at + 1);
+  }
+  for (let from = 0, m; (m = s.find(`(?<![a-z0-9'])${ON_ITS_OWN}`, from));) from = Math.max(add(m.at, m.at, { bare: true }), m.at + 1);
+  return out.sort((a, b) => a.at - b.at);
+}
+
+/**
+ * « rappelle-moi tous les matins de ne pas travailler le week-end »: where the
+ * text of a reminder starts, once a whole schedule stands before it. -1 when none does.
+ */
+function textOf(s, from) {
+  let found = -1, tries = 0;
+  for (let at = from, m; tries++ < 8 && (m = s.find("(?<![a-z0-9'])(?:(?:de|que|not to|to|that|about|pour)(?![a-z0-9'])|d'|qu'|:(?=\\s))", at)); at = m.end) {
+    const head = new Sentence(s.t.slice(from, m.at));
+    for (const p of timesOf(head)) if (p.not && !p.loose) head.blank(p.at, p.end);
+    if (readSchedule(head)?.list && !/[a-z0-9]/.test(head.t)) found = m.at;
+  }
+  return found;
 }
 
 // ---- Quotes, services, where to write ----
@@ -508,6 +631,7 @@ function readEvents(s, world, where) {
   const chain = (start, from, e = readEvent(s, from, world, null)) => {
     while (e) {
       s.blank(start, e.end);
+      e.at = start;
       if (!e.again) out.push(e);
       // « , quarantine it »: after a mere comma, a word without its article is an order, not another event.
       const or = s.at(OR, e.end), bare = or && !/[a-z]/.test(or.text) && !s.at(SKIP, or.end).text.trim();
@@ -619,7 +743,7 @@ function takeActions(s, services, aboutDevice = false) {
     const on = servicesOf(s.within(m.at, m.end)), fits = on.length ? refs.filter(r => on.includes(r.instanceId)) : refs;
     if (!fits.length || new Set(on).size > fits.length) return null;
     s.blank(m.at, m.end);
-    out.push({ fits, named: !!on.length });
+    out.push({ fits, named: !!on.length, at: m.at });
   }
   return out;
 }
@@ -652,6 +776,43 @@ function leftovers(s, extra = null) {
   for (const m of s.t.matchAll(/[a-z0-9œ]+|[\u0001\u0004]/g)) if (!NEUTRAL.has(m[0]) && !extra?.has(m[0])) out.push(m[0].length === 1 && m[0] < ' ' ? `« ${s.marks.get(m.index).value} »` : s.raw.slice(m.index, m.index + m[0].length));
   return out;
 }
+const NOTICES = list('rien plus alerte alertes alert alerts notif notifs anything any nothing telegram discord slack ntfy plutot finalement instead rather actually');
+/**
+ * The times of the week in a few words about messages or workflows that exist:
+ * « la nuit », « « Sauvegarde » le week-end ». `alone` when nothing else is
+ * said, `open` for « à toute heure », `quiet` when it says to write nothing,
+ * `words` the text without the times. Null when there is none.
+ */
+export function timesIn(text) {
+  const s = new Sentence(text);
+  if (s.raw.length > 160 || /\?/.test(s.raw)) return null;
+  takeQuotes(s, [], []);
+  const open = !!s.take(ANY_TIME), times = timesOf(s);
+  let words = s.raw;
+  for (const p of times.toReversed()) { s.blank(p.at, p.end); words = `${words.slice(0, p.at)} ${words.slice(p.end)}`; }
+  s.take(`^\\s*${HELLO}`);
+  // « la nuit, ne me dérange pas », « aucune alerte sauf en semaine »: the order stands apart from the time.
+  const hush = s.find(EXCEPT_WHEN), quiet = !!hush && (!!hush.n.quiet || /alert|messag|notif|rien|nothing/.test(hush.n.not || ''));
+  if (quiet) {
+    s.blank(hush.at, hush.end);
+    const lone = times.filter(p => p.but && !times.some(x => x.at < p.at && !x.but));
+    for (const p of times) if (lone.includes(p)) { p.not = false; delete p.but; } else if (!p.even) p.not = true;
+  }
+  return times.length || open ? { times, open, quiet: quiet || times.some(p => p.not && !p.but), alone: !s.marks.size && !leftovers(s, NOTICES).length, words } : null;
+}
+const SAID_OF = new Set([...NOTICES, ...list('about propos concernant concerne regarding concerning service services')]);
+/** The services named in « pour MapMyLAN », « les alertes de NEXARC et VIGIE », when nothing else is said; otherwise null. */
+export function servicesIn(text, given) {
+  const s = new Sentence(text);
+  if (takeServices(s, worldOf(given).services).doubtful) return null;
+  const found = freeServices(s);
+  return found.length && !leftovers(s, SAID_OF).length ? found : null;
+}
+/** « ignore le reste »: 'skip'; « dis-moi le reste plus tard »: 'wait'; null when the sentence says anything else. */
+export function readRest(text) {
+  const s = new Sentence(text), m = s.take(REST);
+  return m && !leftovers(s).length ? (m.g[0] ? 'skip' : 'wait') : null;
+}
 /** Services named that no part of the sentence took. */
 function freeServices(s) {
   const out = [];
@@ -677,6 +838,14 @@ const AFTERWARDS = `(?:${NOTIFY}\\s*)?(?:\\b(?:quand|lorsque|des que|une fois qu
  * is understood here, otherwise what to do, when, and where to write it.
  */
 export function readRequest(text, given) {
+  // « la nuit » is a schedule in « lance un scan la nuit », and the hours that count in « si un appareil arrive la nuit ».
+  const bare = [], first = read(text, given, [], bare);
+  if (!first?.unknown || !bare.length) return first;
+  const second = read(text, given, bare);
+  return second && !second.unknown ? second : first;
+}
+/** `mine`: where stand the times of the week that are no schedule. `found` receives those that could be. */
+function read(text, given, mine, found = []) {
   const clean = tidy(text).trim();
   if (!clean || clean.length > MAX || clean.includes('📩')) return null;
   const world = worldOf(given), { services, channels } = world, s = new Sentence(clean);
@@ -692,10 +861,21 @@ export function readRequest(text, given) {
   if ((m = s.take(`^\\s*${MAKE_ONE}`))) request.name = quotesOf(m.marks)[0] || '';
   if ((m = s.take(CALL_IT))) request.name = quotesOf(m.marks)[0];
 
-  const schedule = readSchedule(s);
-  if (schedule?.bad) return { unknown: [] };
-
   const REMIND = "\\b(?:(?:me |nous )?rappel(?:le[rsz]?|ez)?|remind)(?:[- ]*(?:moi|nous|me|us)\\b)?|\\b(?:fai[st]|fasses|mets|envoie|programme|cree|set|create|send|get)(?:[- ]*(?:moi|nous|me|us))?\\s+(?:un|a)\\s+(?:petit |little )?(?:rappel|reminder)\\b";
+  // « tous les jours sauf le week-end »: in a reminder, only right after the schedule. The rest is its text.
+  const told = s.find(REMIND), link = told ? textOf(s, told.end) : -1, own = link < 0 ? '' : s.t.slice(link);
+  const dated = p => p.not && !p.loose && (link < 0 || p.at < link) && rx(`\\b${EACH}\\s+[^,.:;]{1,24}[\\s,]*$`, 'd').test(s.t.slice(0, p.at));
+  const always = !told && s.take(ANY_TIME), all = timesOf(s).filter(told ? dated : Boolean);
+  for (const p of all) if (!p.bare || mine.includes(p.at)) s.blank(p.at, p.end);
+  // « même la nuit », « jour et nuit »: no time is left out, there is nothing to hold.
+  const times = all.filter(p => !p.even), anyhow = always || all.find(p => p.even);
+  if (own) s.t = s.t.slice(0, link) + ' '.repeat(own.length);
+  const bare = times.filter(p => p.bare && !mine.includes(p.at)), schedule = readSchedule(s);
+  if (own) s.t = s.t.slice(0, link) + own;
+  found.push(...bare.map(p => p.at));
+  if (schedule?.bad) return { unknown: [] };
+  const wordsOf = list => list.map(p => s.raw.slice(p.at, p.end).replace(/^[\s,(]+/, '').trim());
+
   const reminds = schedule && !where?.bad && s.find(REMIND);
   const places = takePlaces(s, channels, where, !!reminds);
   if (places.some(w => w.bad)) return { unknown: [] };
@@ -703,7 +883,9 @@ export function readRequest(text, given) {
   if (places.length > 1) request.also = places.slice(1);
   if (reminds) {
     const start = s.at("[\\s,]*(?:(?:de|que|to|that|about|of|pour|for)(?![a-z0-9'])|d'|qu'|:)?\\s*(?:il faut (?:que je |que )?)?", reminds.end).end;
-    if (s.find(`${WHEN}|\\b(?:sauf|except|unless|mais pas|but not)\\b`, start) || TELL.some(x => s.find(`\\b${x}`, start))) return { unknown: [] };
+    const odd = s.find(`${WHEN}|\\b(?:sauf|except|unless|mais pas|but not)\\b`, start);
+    if (odd) return { unknown: [s.words(odd.at)] };
+    if (TELL.some(x => s.find(`\\b${x}`, start))) return { unknown: [] };
     const what = quotesOf(s.within(start, s.t.length)), said = s.words(start).replace(/^[\s,:;-]+|[\s,:;.!-]+$/g, '');
     s.blank(reminds.at, s.t.length);
     request.text = what.length === 1 && said === `« ${what[0]} »` ? what[0] : said;
@@ -713,6 +895,10 @@ export function readRequest(text, given) {
 
   const { doubtful } = takeServices(s, services);
   if (doubtful) return { unknown: [doubtful] };
+  const said = times.filter(p => !p.bare || mine.includes(p.at));
+  // « sauf la nuit et MuxAI », « sauf MuxAI et la nuit »: that service too is left out, which hours do not say.
+  const AND = '\\s*,?\\s*(?:et|ou|ni|and|or|nor)\\s+', tied = p => s.at(`${AND}(?:(?:pour|sur|le|la|for|on|the)\\s+)*${SVC}`, p.end) || rx(`${SVC}${AND}$`, 'd').test(`${s.t.slice(0, p.at)} `);
+  if (said.some(tied)) return { unknown: wordsOf(said.filter(tied)) };
   const except = takeExcept(s);
   request.notify = takeTell(s) || request.notify;
   // « note dans le journal chaque nouvel appareil »: writing verbs, once it is known where.
@@ -725,15 +911,37 @@ export function readRequest(text, given) {
 
   const seen = readEvents(s, world, where);
   if (seen.told) request.notify = true;
-  request.after = !!s.take(`,?\\s*(?:\\b(?:et|and|puis|then)\\s+)?(?:${AFTERWARDS})`);
-  const severity = takeSeverity(s);
+  if (anyhow && !schedule && !seen.length) return { unknown: wordsOf([anyhow]) };
+  const once = s.take(`,?\\s*(?:\\b(?:et|and|puis|then)\\s+)?(?:${AFTERWARDS})`);
+  request.after = !!once;
+  const severity = takeSeverity(s), clauses = [...seen, ...(once ? [once] : [])].map(e => ({ at: e.at, event: true }));
 
   if (!request.text && ((m = s.take(`${REPORT}${REPORT_ON}`)) || (m = s.take(`(?:${NOTIFY}\\s*|\\b(?:dis|tell|say)(?:[- ]?(?:moi|me))\\s+)?\\b${ALL_WELL}\\b${REPORT_ON}`)))) {
     request.report = { services: uniq(servicesOf(m.marks)) };
     request.notify = true;
+    clauses.push(m);
   }
   const actions = takeActions(s, services, seen.some(e => e.refs?.includes('device.new')));
   if (!actions) return { unknown: [] };
+
+  // A time of the week goes with what stands just before it: « lance un scan la nuit et préviens-moi quand… ».
+  clauses.push(...actions);
+  const withEvent = p => !!(clauses.filter(c => c.at < p.at).sort((a, b) => b.at - a.at)[0] || clauses.sort((a, b) => a.at - b.at)[0])?.event;
+  if (seen.length && bare.some(withEvent)) return read(text, given, [...mine, ...bare.filter(withEvent).map(p => p.at)]);
+  // « bloque-le entre 22 h et 6 h » may well say how long: only what stands next to the event is about it.
+  if (!schedule && said.some(p => p.bare && !withEvent(p))) return { unknown: [] };
+  const during = said.filter(p => withEvent(p) || (seen.length && !schedule)), apart = said.filter(p => !during.includes(p));
+  if (during.length && !seen.length) return { unknown: wordsOf(during) };
+  if (during.length) {
+    const w = combine(during);
+    if (!w) return { unknown: wordsOf(during) };
+    request.window = { ...w, wait: w.wait && (!actions.length || !!schedule) };
+  }
+  if (apart.length && schedule) {
+    const w = combine(apart), kept = w && limit(schedule.list, w);
+    if (!kept || (kept.window && seen.length)) return { unknown: wordsOf(apart) };
+    request.limits = { ...w, wait: false };
+  }
 
   let free = freeServices(s);
   if (free.length && request.report && !request.report.services.length && !seen.length) { request.report.services = free; free = []; }
@@ -752,7 +960,7 @@ export function readRequest(text, given) {
   const near = request.when.map(w => w.instanceId).filter(Boolean);
   request.actions = actions.flatMap(({ fits, named }) => named ? fits : [fits.find(r => near.includes(r.instanceId)) || { ...fits[0], ...(fits.length > 1 ? { guess: true } : {}) }]);
   if (schedule) request.when.unshift(...schedule.list);
-  return finish(request, s, { where, scheduled: !!schedule, seen, asked: /\b(?:envoi|envoy|send|donne|give|fai[st]|prepare|poste?)/.test(flat(clean)), expected: expects(flat(clean)) });
+  return finish(request, s, { where, scheduled: !!schedule, seen, during: wordsOf(during), apart: schedule ? [] : wordsOf(apart), asked: /\b(?:envoi|envoy|send|donne|give|fai[st]|prepare|poste?)/.test(flat(clean)), expected: expects(flat(clean)) });
 }
 
 const ENDS = { 'scan.complete': 'scan', 'audit.done': 'audit.run' };
@@ -763,12 +971,13 @@ const PAST = /\b(?:derni(?:er|ere)s?|last|latest|was|were|did|ran|happened|etait
 const expects = said => WARN_ME.test(said) || (TELL_ME.test(said) && !PAST.test(said));
 
 /** Does the request hold together, and was every word of it understood? */
-function finish(q, s, { where, scheduled, seen, asked, expected }) {
-  const rest = leftovers(s), orders = q.actions.length || q.report || q.text || q.notify;
+function finish(q, s, { where, scheduled, seen, during, apart, asked, expected }) {
+  const rest = [...apart, ...leftovers(s)], orders = q.actions.length || q.report || q.text || q.notify;
   if (expected && !scheduled && !seen.length && s.find(WHEN)) return { unknown: rest };
   if (scheduled && seen.length) {
     // « scanne chaque nuit et préviens-moi quand le scan est terminé »: the end of what was asked.
     if (seen.every(e => e.refs?.some(ref => q.actions.some(a => a.ref === ENDS[ref])))) {
+      if (during.length) return { unknown: during };
       q.when = q.when.filter(w => w.k === 'cron' || w.k === 'interval');
       q.after = q.notify = true;
     } else if (q.actions.length && q.notify && !q.report && !q.text && !q.after) q.split = true; // « scanne chaque heure et préviens-moi des nouveaux appareils »
@@ -795,6 +1004,12 @@ function finish(q, s, { where, scheduled, seen, asked, expected }) {
 
 const CHANGE = list(`plutot non finalement fait change changer change-le mets met mettre passe passer deplace decale garde envoie-le envoie ecris note write send it le la les ca instead rather actually make move
   set put keep use utilise only seulement uniquement juste just heure heures hour hours time ok et and also aussi maintenant now canal channel but mais ones`);
+/** « ignore le reste », « dis-moi le reste plus tard »: what becomes of the messages outside the hours. */
+const REST = "\\b(?:(ignore[rsz]?|oublie[rsz]?|laisse[rsz]?(?: tomber)?|saute[rsz]?|jette[rsz]?|forget|skip|drop)|garde[rsz]?|dis|envoie[rsz]?|donne[rsz]?|keep|tell|send|give|save)(?:[- ]?(?:moi|me))?\\s+(?:le reste|les autres|the rest|the others?|everything else)(?:\\s+(?:pour\\s+|for\\s+)?(?:plus tard|apres|ensuite|later|afterwards|le matin|au matin|in the morning))?(?![a-z0-9'])";
+const TOO = '\\b(?:aussi|egalement|also|too|as well)\\b';
+const onClock = w => w.k === 'cron' || w.k === 'interval';
+/** Several times a day: « toutes les heures ». */
+const repeats = w => w.k === 'interval' || (w.k === 'cron' && typeof w.hours === 'string');
 /**
  * « Plutôt sur Discord », « à 9 h », « seulement les critiques », « et quand il
  * revient »: a short correction of the automation just built. Null when it is not one.
@@ -811,7 +1026,20 @@ export function readChange(text, given, before) {
   takeQuotes(s, services, channels);
   s.take(`^\\s*${HELLO}`); s.take(`^\\s*${POLITE}`);
   if ((m = s.take(CALL_IT))) out.name = quotesOf(m.marks)[0];
-  const timed = before.when.some(w => w.k === 'cron' || w.k === 'interval');
+  const timed = before.when.some(onClock);
+  // « pas la nuit », « seulement en semaine », « même le week-end »: when it counts. « le soir » alone changes the time of a daily task.
+  if ((m = s.take(REST))) out.rest = m.g[0] ? 'skip' : 'wait';
+  if (s.take(ANY_TIME)) out.open = true;
+  const times = timesOf(s).filter(p => p.not || p.even || before.when.every(w => !onClock(w) || repeats(w)));
+  if (times.length) {
+    const said = times.filter(p => !p.even);
+    for (const p of times) s.blank(p.at, p.end);
+    if (said.length < times.length) out.even = times.filter(p => p.even).map(({ days, hours }) => ({ days, hours }));
+    if (said.length && !(out.window = combine(said))) return null;
+    out.too = said.every(p => !p.not) && !!s.find(TOO);
+    out.other = said.every(p => p.bare) && (s.find('\\b(?:plutot|finalement|instead|rather|actually)\\b') ? 'whole' : 'part');
+    s.take('\\b(?:non plus|either|too|as well)\\b');
+  }
   if (timed) {
     const schedule = readSchedule(s);
     if (schedule?.bad) return null;
@@ -849,7 +1077,7 @@ export function readChange(text, given, before) {
   }
   const only = freeServices(s);
   if (only.length) out.services = only;
-  if (!Object.keys(out).length || (tells && !out.when && !out.recover && !out.places && !out.severity) || leftovers(s, CHANGE).length) return null;
+  if (!Object.keys(out).length || (tells && !out.when && !out.recover && !out.places && !out.severity && !out.window && !out.even && !out.open) || leftovers(s, CHANGE).length) return null;
   return applyChange(before, out, graded);
 }
 /** Only what can be looked at again once the time has passed. */
@@ -876,9 +1104,9 @@ function applyChange(before, c, graded) {
     q.when = [...next, ...q.when.filter(w => w.k !== 'cron' && w.k !== 'interval')];
   }
   if (c.hours) {
-    const old = q.when.find(w => w.k === 'cron' && (w.hours === null || Array.isArray(w.hours)));
+    const old = q.when.find(w => w.k === 'cron' && (w.hours === null || Array.isArray(w.hours))) || (q.when.every(repeats) && { dom: '*', days: '*' });
     if (!old) return null;
-    q.when = [...moments(c.hours, old), ...q.when.filter(w => w.k !== 'cron')];
+    q.when = [...moments(c.hours, old), ...q.when.filter(w => !onClock(w))];
   }
   if (c.severity) { const mine = q.when.filter(graded); if (!mine.length) return null; for (const w of mine) w.severity = c.severity; }
   if (c.recover) { const mine = q.when.filter(w => w.k === 'probe'); if (!mine.length) return null; for (const w of mine) w.recover = true; }
@@ -894,5 +1122,42 @@ function applyChange(before, c, graded) {
     else if (q.report && !q.when.some(w => w.instanceId)) q.report.services = c.services;
     else { q.when = q.when.filter(w => !w.instanceId || c.services.includes(w.instanceId)); if (!q.when.length) return null; }
   }
+  if ((c.window || c.even || c.open || c.rest) && !keepTo(q, c)) return null;
+  if (q.limits && !limit(q.when.filter(onClock), q.limits)) return null;
   return JSON.stringify(q) === JSON.stringify(before) ? { same: true } : q;
+}
+/** The hours of a request, corrected: those of its events, or those its schedule is kept to. False when it cannot hold. */
+function keepTo(q, { window, too, other, even = [], open, rest }) {
+  const key = q.when.every(onClock) ? 'limits' : 'window';
+  // « toutes les heures entre 8 h et 20 h », then « à toute heure » or « entre 9 h et 18 h ».
+  const widen = (days, hours) => { if (key === 'limits') q.when = q.when.map(w => (!repeats(w) || w.k !== 'cron' ? w : { ...w, ...(hours ? { hours: w.hours.replace(/^\d+-\d+/, '*') } : {}), ...(days && w.dom === '*' ? { days: '*' } : {}) })); };
+  const set = w => { if (w) q[key] = w; else delete q[key]; };
+  if (open) { set(null); widen(true, true); }
+  for (const p of even) {
+    const r = q[key] ? allow(q[key], p) : { same: true };
+    if (!r) return false;
+    if (!r.same) set(r.window);
+  }
+  if (window && (!too || q[key])) {
+    // « et le week-end aussi »: it counts too when it did not, else it is left out like the rest.
+    const more = too && allow(q[key], window);
+    if (more && !more.same) set(more.window);
+    else {
+      if (!window.not) widen(!!window.days, !!window.hours);
+      const w = (q[key] && other && !too && instead(q[key], window, other === 'whole')) || adjust(q[key], window, too);
+      if (!w) return false;
+      set(w);
+    }
+  }
+  const orders = q.actions.length && !q.split, waits = () => !orders && (q.rest ? q.rest === 'wait' : q.window.wait);
+  if (rest && (!q.window || (rest === 'wait' && orders))) return false;
+  if (rest && waits() !== (rest === 'wait')) q.rest = rest;
+  if (q.window) q.window = { ...q.window, wait: waits() };
+  if (q.limits) {
+    q.limits = { ...q.limits, wait: false };
+    // « pas la nuit », for what runs at eight: nothing changes.
+    const when = q.when.filter(onClock), kept = limit(when, q.limits);
+    if (kept && !kept.window && JSON.stringify(kept.list) === JSON.stringify(when)) delete q.limits;
+  }
+  return true;
 }

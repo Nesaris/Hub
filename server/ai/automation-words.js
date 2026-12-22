@@ -4,6 +4,7 @@
  * schedule reads, what the assistant answers. No decision is taken here,
  * `automations.js` makes them.
  */
+import { NIGHT, DAYTIME, workday } from './window.js';
 
 /** Events, by trigger id or by the kind they carry: [emoji, title of the message, « when … »]. */
 const EVENTS = {
@@ -168,6 +169,17 @@ export function spanLabel(span, lang) {
   return Number(n) ? `${n} ${Number(n) === 1 ? one : many}` : '';
 }
 
+const ordered = days => [...days].sort((a, b) => (a || 7) - (b || 7));
+/** Three days in a row or more, by their two ends: « du lundi au samedi », « Friday to Monday ». */
+function row(days, lang) {
+  const first = days.filter(d => !days.includes((d + 6) % 7));
+  if (days.length < 3 || first.length !== 1) return '';
+  const [a, b] = [first[0], (first[0] + days.length - 1) % 7].map(d => DAYS[lang][d]);
+  return lang === 'en' ? `${a} to ${b}` : `du ${a} au ${b}`;
+}
+/** The only day left out, when « sauf le mardi » is clearer than « du mercredi au lundi »; 0 otherwise. */
+const hole = days => (days.length === 6 && [2, 3, 4, 5, 6].find(d => !days.includes(d))) || 0;
+
 /** « tous les jours à 08:00 », « every 2 hours from 08:00 to 20:00, Monday to Friday ». */
 export function scheduleLabel(w, lang) {
   const fr = lang !== 'en';
@@ -177,14 +189,14 @@ export function scheduleLabel(w, lang) {
       h: fr ? ['toutes les heures', 'toutes les # heures'] : ['every hour', 'every # hours'], d: fr ? ['tous les jours', 'tous les # jours'] : ['every day', 'every # days'] }[unit];
     return n === 1 ? one : many.replace('#', n);
   }
-  const days = w.days === '*' ? null : [...w.days].sort((a, b) => (a || 7) - (b || 7)), same = list => days && days.join() === list.join();
+  const days = w.days === '*' ? null : ordered(w.days), rest = days && same(days, [6, 0]) ? (fr ? 'le week-end' : 'on weekends') : '', run = rest || (days && row(days, lang)), but = days && hole(days);
   const names = days && listOf(days.map(d => DAYS[lang][d]), fr ? 'et' : 'and');
   if (Array.isArray(w.hours)) {
     const at = listOf(w.hours.map(h => clock(h, w.minute)), fr ? 'et' : 'and'), night = !days && w.dom === '*' && w.hours.every(h => h < 5);
     if (w.dom !== '*') return fr ? `le ${w.dom === 1 ? '1er' : w.dom} de chaque mois à ${at}` : `on the ${nth(w.dom)} of every month at ${at}`;
     if (!days) return fr ? `${night ? 'toutes les nuits' : 'tous les jours'} à ${at}` : `every ${night ? 'night' : 'day'} at ${at}`;
-    if (same([1, 2, 3, 4, 5])) return fr ? `du lundi au vendredi à ${at}` : `Monday to Friday at ${at}`;
-    if (same([6, 0])) return fr ? `le week-end à ${at}` : `on weekends at ${at}`;
+    if (but) return fr ? `tous les jours sauf le ${DAYS.fr[but]}, à ${at}` : `every day except ${DAYS.en[but]}, at ${at}`;
+    if (run) return fr ? `${run} à ${at}` : `${run} at ${at}`;
     return fr ? `chaque ${names} à ${at}` : `every ${names} at ${at}`;
   }
   // Several times a day.
@@ -192,11 +204,45 @@ export function scheduleLabel(w, lang) {
   let label = w.minute === '*' ? (fr ? 'toutes les minutes' : 'every minute')
     : every ? (fr ? `toutes les ${every} minutes` : `every ${every} minutes`)
       : step ? (fr ? `toutes les ${step} heures` : `every ${step} hours`) : (fr ? 'toutes les heures' : 'every hour');
-  if (span.includes('-')) { const [a, b] = span.split('-'); label += fr ? ` de ${clock(a, 0)} à ${clock(b, 0)}` : ` from ${clock(a, 0)} to ${clock(b, 0)}`; }
+  if (span.includes('-')) { // « toutes les 5 minutes », in the hours 8 to 19: until 20:00
+    const [a, b] = span.split('-').map(h => Number(h) * 60), end = time(w.minute === '*' || every ? b + 60 : b, lang);
+    label += fr ? ` de ${time(a, lang)} à ${end}` : ` from ${time(a, lang)} to ${end}`;
+  }
   if (Number(w.minute) > 0) label += fr ? `, à la minute ${Number(w.minute)}` : `, at minute ${Number(w.minute)}`;
   if (w.dom !== '*') label += fr ? `, le ${w.dom === 1 ? '1er' : w.dom} du mois` : `, on the ${nth(w.dom)}`;
-  if (days) label += `, ${same([1, 2, 3, 4, 5]) ? (fr ? 'du lundi au vendredi' : 'Monday to Friday') : same([6, 0]) ? (fr ? 'le week-end' : 'on weekends') : fr ? `le ${names}` : `on ${names}`}`;
+  if (days) label += `, ${but ? (fr ? `sauf le ${DAYS.fr[but]}` : `except on ${DAYS.en[but]}s`) : stretch({ days }, lang)}`;
   return label;
+}
+
+const WORKING = [1, 2, 3, 4, 5], same = (a, b) => a?.join() === b.join();
+const time = (m, lang) => (m % 1440 ? clock(Math.floor(m / 60), m % 60) : lang === 'en' ? 'midnight' : 'minuit');
+/** A part of the week: « du lundi au vendredi, de 08:00 à 20:00 », « la nuit (de 22:00 à 07:00) »; `short` in a title: « en semaine, 08:00–20:00 ». */
+function stretch({ days, hours, not }, lang, short, glue = ', ') {
+  const fr = lang !== 'en', list = ordered(days || []), each = list.map(d => (fr ? `le ${DAYS.fr[d]}` : `${DAYS.en[d]}s`)), but = !not && hole(list);
+  const on = !days ? '' : same(list, WORKING) && short ? (fr ? 'en semaine' : 'on weekdays') : same(list, [6, 0]) ? (fr ? 'le week-end' : 'on weekends')
+    : but ? (fr ? `tous les jours sauf le ${DAYS.fr[but]}` : `every day except ${DAYS.en[but]}s`) : row(list, lang) || (fr ? listOf(each, 'et') : `on ${listOf(each, 'and')}`);
+  if (!hours) return on;
+  const [from, to] = hours.map(m => time(m, lang)), known = same(hours, NIGHT) ? (fr ? 'la nuit' : 'at night') : same(hours, DAYTIME) ? (fr ? 'en journée' : 'during the day') : '';
+  const at = known ? (short ? known : `${known} (${fr ? `de ${from} à ${to}` : `${from} to ${to}`})`) : short ? `${from}–${to}` : fr ? `de ${from} à ${to}` : `from ${from} to ${to}`;
+  return !on ? at : known && glue === ' ' ? `${at} ${on}` : `${on}${glue}${at}`;
+}
+/** Is it said as an exception, « sauf la nuit »? */
+export const barring = w => workday(w) !== !!w.not;
+const resting = (lang, short) => listOf([stretch({ hours: NIGHT }, lang, short), stretch({ days: [6, 0] }, lang)], lang === 'en' ? 'and' : 'et');
+/** The hours an automation is kept to: « sauf la nuit (de 22:00 à 07:00) », « Monday to Friday ». */
+export function windowLabel(w, lang, short = false) {
+  const but = lang === 'en' ? 'except' : 'sauf';
+  if (workday(w)) return `${w.not ? '' : `${but} `}${resting(lang, short)}`;
+  return w.not ? `${but} ${stretch(w, lang, short, ' ')}` : stretch(w, lang, short);
+}
+/** The other hours, to say what becomes of them: « la nuit », « le reste du temps ». */
+export const restLabel = (w, lang) => (workday(w) && !w.not ? resting(lang, true) : w.not && !workday(w) ? stretch(w, lang, same(w.hours, NIGHT), ' ') : lang === 'en' ? 'the rest of the time' : 'le reste du temps');
+/** When what was kept is told: « 07:00 », « lundi 08:00 ». */
+export function openingLabel({ days, hours, not }, lang) {
+  const fr = lang !== 'en', next = at => (fr ? `la prochaine plage, à ${at}` : `the next slot, at ${at}`);
+  if (hours) return days && !not ? next(time(hours[0], lang)) : time(hours[not ? 1 : 0], lang);
+  const first = [0, 1, 2, 3, 4, 5, 6].filter(d => days.includes(d) !== not && days.includes((d + 6) % 7) === not);
+  return first.length === 1 ? `${DAYS[lang][first[0]]} ${clock(8, 0)}` : next(clock(8, 0)); // `opening` in hours.js
 }
 
 /** Everything the assistant says, and what the messages of its workflows contain. */
@@ -224,7 +270,7 @@ export const TEXTS = {
     workflow: (name, status) => `quand ${name ? `le workflow « ${name} »` : 'un workflow'} ${{ error: 'échoue', success: 'réussit', any: 'se termine' }[status]}`,
     // The messages themselves.
     msg: { down: 'ne répond plus', downFor: span => `ne répond plus depuis ${span}`, up: 'répond de nouveau', away: 'Absence', limit: 'limite', normal: 'est revenu à la normale', reminder: 'Rappel', failed: 'a échoué', succeeded: 'a réussi', ended: 'est terminé',
-      waits: what => `${what} : ça attend ton accord dans le Hub, Vue d’ensemble.` },
+      waits: what => `${what} : ça attend ton accord dans le Hub, Vue d’ensemble.`, from: 'Depuis' },
     ask: what => `${what} : tu confirmes ?`, reason: 'Demandé par une automatisation du Hub',
     // What is worth knowing before saying yes.
     approval: what => `**${what}** ne part jamais seul : je te demande ton accord dans **Vue d’ensemble** à chaque fois.`,
@@ -232,6 +278,10 @@ export const TEXTS = {
     offline: names => `${names} ne répond pas en ce moment : ça s’armera tout seul à son retour.`,
     hour: at => `Tu n’as pas donné d’heure, j’ai mis ${at}.`, shortMonths: n => `Les mois sans ${n} sont sautés.`,
     everyEnd: 'Le message part à la fin de chaque scan ou audit, même lancé à la main.', chosen: name => `Plusieurs services savent le faire : j’ai pris **${name}**.`,
+    // What becomes of the hours left out.
+    rest: { wait: (when, until) => `${when}, les messages attendent ${until}.`, others: 'Les autres messages attendent aussi.', silent: when => `${when}, je ne te dis rien.`, idle: when => `${when}, je ne fais rien.`,
+      checked: 'Une panne n’est alors signalée que si elle dure encore.', outage: (when, until, back) => `${when}, une panne attend ${until} : je te la signale seulement si elle dure encore${back ? ' ; sinon, je te dis combien de temps elle a duré' : ''}.` },
+    anytime: to => `Tes alertes du Hub (Réglages → Alertes) t’écrivent aussi pour ça sur **${to}**, à toute heure : coupe-les là-bas pour ne garder que celles-ci.`,
     usual: to => `J’ai pris **${to}**, ton compte habituel.`, onlyNew: 'Seuls les appareils encore jamais vus sont annoncés.', spike: span => `J’attends que ça dure ${span}, pour ne pas t’alerter sur un simple pic.`,
     // Answers.
     overlap: (names, many) => (many ? `${names} t’écrivent déjà dans ce cas : tu recevras plusieurs messages.` : `${names} t’écrit déjà dans ce cas : tu recevras les deux messages.`), changed: name => `Je modifie « ${name} ».`, same: 'C’est déjà comme ça.', running: (doing, name) => `${doing} (**${name}**).`,
@@ -254,13 +304,17 @@ export const TEXTS = {
       delete: name => `Je supprime « ${name} » et son historique : ça ne se défait pas. Pour l’arrêter seulement, demande-moi de le désactiver.`, rename: (name, to) => `Je renomme « ${name} » en « ${to} ».`,
       on: name => `« ${name} » est déjà actif.`, off: name => `« ${name} » est déjà désactivé.`, taken: to => `Un workflow s’appelle déjà « ${to} » : donne-moi un autre nom.`,
       none: 'Il n’y a encore aucun workflow.', allOn: names => `${names} : déjà actifs.`, enableAll: names => `J’active ${names}.`, stuck: (names, many) => (many ? `${names} restent désactivés : il leur manque un réglage.` : `${names} reste désactivé : il lui manque un réglage.`),
-      several: names => `Lequel : ${names} ?`, missing: name => `Je ne trouve pas de workflow « ${name} ».`, verbs: { enable: 'Active', disable: 'Désactive', delete: 'Supprime', test: 'Lance' } },
+      several: names => `Lequel : ${names} ?`, missing: name => `Je ne trouve pas de workflow « ${name} ».`, more: (words, names) => `Je n’ai pas compris « ${words} » : je n’ai rien changé à ${names}.`, verbs: { enable: 'Active', disable: 'Désactive', delete: 'Supprime', test: 'Lance' } },
     // « Ne me préviens plus quand… »
     others: n => `${n} autre${n > 1 ? 's' : ''}`,
     stop: { nothing: 'Ne me préviens plus de rien', nothingLeft: 'Supprime les workflows qui me préviennent de quoi que ce soit', hubToo: to => `Les alertes du Hub lui-même (Réglages → Alertes) continuent sur **${to}**.`, none: 'Aucun workflow ne te prévient de ça.', nobody: 'Aucun workflow actif ne t’écrit.', builtIn: to => `Ce sont les alertes du Hub lui-même qui t’écrivent ça sur **${to}** : coupe-les dans **Réglages → Alertes**.`, still: to => `Les alertes du Hub (Réglages → Alertes) continueront de t’écrire pour ça sur **${to}**.`,
-      several: names => `Je désactive ${names} : ils ne se déclencheront plus, rien n’est supprimé.`, deletes: names => `Je supprime ${names}, avec leur historique : ça ne se défait pas. Pour les arrêter seulement, demande-moi de les désactiver.`, off: names => `${names} : déjà désactivés.`, wider: names => `${names} ne parle pas que de ça : ses autres messages s’arrêtent aussi.`, acts: (name, orders) => `« ${name} » lance aussi : ${orders}. Ça s’arrête avec lui.`,
+      several: names => `Je désactive ${names} : ils ne se déclencheront plus, rien n’est supprimé.`, deletes: names => `Je supprime ${names}, avec leur historique : ça ne se défait pas. Pour les arrêter seulement, demande-moi de les désactiver.`, off: names => `${names} : déjà désactivés.`, wider: (names, many) => (many ? `${names} ne parlent pas que de ça : leurs autres messages s’arrêtent aussi.` : `${names} ne parle pas que de ça : ses autres messages s’arrêtent aussi.`), left: (names, many) => `${names} ${many ? 'parlent' : 'parle'} aussi d’autre chose : je n’y touche pas.`, acts: (name, orders) => `« ${name} » lance aussi : ${orders}. Ça s’arrête avec lui.`,
       except: (name, services) => `« ${name} » ne te parlera plus de **${services}**, il continue pour les autres services.`, which: names => `Ces workflows t’écrivent : ${names}. Lequel j’arrête ?`, chip: name => `Désactive « ${name} »` },
-    chip: { report: text => `${text} avec l’état de mes services`, replace: name => `Remplace « ${name} »`, critical: 'Seulement les critiques', on: type => `Plutôt sur ${type}`, at: h => `Plutôt à ${h} h`, back: 'Préviens-moi aussi quand il revient', normal: 'Préviens-moi aussi quand ça redevient normal', log: 'Écris-le dans le journal du Hub', week: 'Seulement en semaine', tell: 'Préviens-moi seulement', mornings: 'Envoie-moi l’état de mes services tous les matins' },
+    // « Ne me préviens plus la nuit »
+    hours: { keeps: (names, many, w, not) => `${names} ${many ? 't’écrivent' : 't’écrit'} ${not ? 'comme avant, ' : 'seulement '}${w}.`, runs: (names, many, w, not) => `${names} ${many ? 'tournent' : 'tourne'} ${not ? 'comme avant, ' : 'seulement '}${w}.`, again: (names, many, w) => `${names} ${many ? 't’écrivent' : 't’écrit'} de nouveau ${w}.`, back: (names, many, w) => `${names} ${many ? 'tournent' : 'tourne'} de nouveau ${w}.`, always: 'à toute heure',
+      calm: (w, not) => `C’est déjà le cas : tes workflows t’écrivent ${not ? 'à toute heure ' : 'seulement '}${w}.`, never: name => `« ${name} » ne se déclenche jamais à ces heures-là : il n’y a rien à changer.`, over: (names, many) => `${names} ne ${many ? 'se déclenchent' : 'se déclenche'} qu’à ces heures-là.`, wider: (names, many) => (many ? `${names} ne parlent pas que de ça : leurs autres messages gardent aussi ces horaires.` : `${names} ne parle pas que de ça : ses autres messages gardent aussi ces horaires.`), merged: 'Les heures déjà exclues le restent.', next: 'la prochaine plage', dead: (names, many) => (many ? `${names} se déclenchent toujours en dehors de ces heures : ils ne tourneront plus.` : `${names} se déclenche toujours en dehors de ces heures : il ne tournera plus.`), unheard: (names, many) => (many ? `${names} partent toujours en dehors de ces heures : tu ne les recevras plus.` : `${names} part toujours en dehors de ces heures : tu ne le recevras plus.`),
+      tied: (names, many) => `${names} ${many ? 'enchaînent' : 'enchaîne'} autre chose après ${many ? 'leurs messages' : 'son message'} : je n’y touche pas.`, tell: (when, w) => `Préviens-moi ${when}, ${w}`, hub: to => `Les alertes du Hub lui-même (Réglages → Alertes) t’écrivent à toute heure sur **${to}**.` },
+    chip: { report: text => `${text} avec l’état de mes services`, replace: name => `Remplace « ${name} »`, critical: 'Seulement les critiques', on: type => `Plutôt sur ${type}`, at: h => `Plutôt à ${h} h`, back: 'Préviens-moi aussi quand il revient', normal: 'Préviens-moi aussi quand ça redevient normal', log: 'Écris-le dans le journal du Hub', week: 'Seulement en semaine', tell: 'Préviens-moi seulement', skip: 'Ignore le reste', later: 'Dis-moi le reste plus tard', nights: 'Pas la nuit', mornings: 'Envoie-moi l’état de mes services tous les matins' },
   },
   en: {
     and: 'and', or: 'or', colon: ':',
@@ -282,13 +336,16 @@ export const TEXTS = {
     during: span => ` for ${span}`, since: span => ` for ${span}`, back: ', then once it is back to normal', upAgain: ', then once it answers again', other: names => `a service other than ${names}`,
     workflow: (name, status) => `when ${name ? `the workflow “${name}”` : 'a workflow'} ${{ error: 'fails', success: 'succeeds', any: 'ends' }[status]}`,
     msg: { down: 'stopped answering', downFor: span => `has not answered for ${span}`, up: 'answers again', away: 'Away for', limit: 'limit', normal: 'is back to normal', reminder: 'Reminder', failed: 'failed', succeeded: 'succeeded', ended: 'has ended',
-      waits: what => `${what}: it waits for your approval in the Hub, Overview.` },
+      waits: what => `${what}: it waits for your approval in the Hub, Overview.`, from: 'Since' },
     ask: what => `${what}: do you confirm?`, reason: 'Asked by an automation of the Hub',
     approval: what => `**${what}** never runs on its own: I ask for your approval in the **Overview** every time.`,
     doubled: to => `Your Hub alerts (Settings → Alerts) already tell you about this on **${to}**: you will get both.`,
     offline: names => `${names} is not answering right now: this arms itself as soon as it is back.`,
     hour: at => `You gave no time, I chose ${at}.`, shortMonths: n => `Months without a ${nth(n)} are skipped.`,
     everyEnd: 'The message goes out at the end of every scan or audit, even one started by hand.', chosen: name => `Several services can do it: I chose **${name}**.`,
+    rest: { wait: (when, until) => `${when}, messages wait until ${until}.`, others: 'The other messages wait too.', silent: when => `${when}, I tell you nothing.`, idle: when => `${when}, I do nothing.`,
+      checked: 'An outage is then only reported if it is still going on.', outage: (when, until, back) => `${when}, an outage waits until ${until}: I only report it if it is still going on${back ? '; otherwise I tell you how long it lasted' : ''}.` },
+    anytime: to => `Your Hub alerts (Settings → Alerts) also write to you about this on **${to}**, at any hour: turn them off there to keep only these.`,
     usual: to => `I chose **${to}**, your usual account.`, onlyNew: 'Only devices never seen before are announced.', spike: span => `I wait for it to last ${span}, so that a mere spike does not alert you.`,
     overlap: (names, many) => (many ? `${names} already write to you in that case: you will get several messages.` : `${names} already writes to you in that case: you will get both messages.`), changed: name => `I am changing “${name}”.`, same: 'It is already like that.', running: (doing, name) => `${doing} (**${name}**).`,
     already: name => `It is already there: the workflow “${name}” does exactly that.`, asleep: name => `The workflow “${name}” already does that, but it is off. Shall I turn it on again?`,
@@ -309,12 +366,15 @@ export const TEXTS = {
       delete: name => `I am deleting “${name}” and its history: this cannot be undone. To only stop it, ask me to turn it off.`, rename: (name, to) => `I am renaming “${name}” to “${to}”.`,
       on: name => `“${name}” is already on.`, off: name => `“${name}” is already off.`, taken: to => `A workflow is already called “${to}”: give me another name.`,
       none: 'There is no workflow yet.', allOn: names => `${names}: already on.`, enableAll: names => `I am turning ${names} on.`, stuck: (names, many) => (many ? `${names} stay off: they lack a setting.` : `${names} stays off: it lacks a setting.`),
-      several: names => `Which one: ${names}?`, missing: name => `I cannot find a workflow called “${name}”.`, verbs: { enable: 'Turn on', disable: 'Turn off', delete: 'Delete', test: 'Run' } },
+      several: names => `Which one: ${names}?`, missing: name => `I cannot find a workflow called “${name}”.`, more: (words, names) => `I did not understand “${words}”: I left ${names} as it was.`, verbs: { enable: 'Turn on', disable: 'Turn off', delete: 'Delete', test: 'Run' } },
     others: n => `${n} other${n > 1 ? 's' : ''}`,
     stop: { nothing: 'Stop notifying me about anything', nothingLeft: 'Delete the workflows that notify me about anything', hubToo: to => `The alerts of the Hub itself (Settings → Alerts) go on, on **${to}**.`, none: 'No workflow tells you about that.', nobody: 'No active workflow writes to you.', builtIn: to => `The alerts of the Hub itself write this to you on **${to}**: turn them off in **Settings → Alerts**.`, still: to => `The Hub’s alerts (Settings → Alerts) will still write to you about this on **${to}**.`,
-      several: names => `I am turning ${names} off: they will not start any more, nothing is deleted.`, deletes: names => `I am deleting ${names}, and their history: this cannot be undone. To only stop them, ask me to turn them off.`, off: names => `${names}: already off.`, wider: names => `${names} is not only about that: its other messages stop too.`, acts: (name, orders) => `“${name}” also runs: ${orders}. That stops with it.`,
+      several: names => `I am turning ${names} off: they will not start any more, nothing is deleted.`, deletes: names => `I am deleting ${names}, and their history: this cannot be undone. To only stop them, ask me to turn them off.`, off: names => `${names}: already off.`, wider: (names, many) => (many ? `${names} are not only about that: their other messages stop too.` : `${names} is not only about that: its other messages stop too.`), left: (names, many) => `${names} ${many ? 'also speak' : 'also speaks'} of something else: I leave ${many ? 'them' : 'it'} alone.`, acts: (name, orders) => `“${name}” also runs: ${orders}. That stops with it.`,
       except: (name, services) => `“${name}” will not tell you about **${services}** any more, it goes on for the other services.`, which: names => `These workflows write to you: ${names}. Which one do I stop?`, chip: name => `Turn off “${name}”` },
-    chip: { report: text => `${text} with the state of my services`, replace: name => `Replace “${name}”`, critical: 'Only the critical ones', on: type => `Rather on ${type}`, at: h => `Rather at ${h}:00`, back: 'Also tell me when it is back', normal: 'Also tell me when it is back to normal', log: 'Write it in the Hub’s journal', week: 'Only on weekdays', tell: 'Just tell me', mornings: 'Send me the state of my services every morning' },
+    hours: { keeps: (names, many, w, not) => `${names} ${many ? 'write' : 'writes'} to you ${not ? 'as before, ' : 'only '}${w}.`, runs: (names, many, w, not) => `${names} ${many ? 'run' : 'runs'} ${not ? 'as before, ' : 'only '}${w}.`, again: (names, many, w) => `${names} ${many ? 'write' : 'writes'} to you ${w} again.`, back: (names, many, w) => `${names} ${many ? 'run' : 'runs'} ${w} again.`, always: 'at any hour',
+      calm: (w, not) => `It is already like that: your workflows write to you ${not ? 'at any hour ' : 'only '}${w}.`, never: name => `“${name}” never starts at those hours: there is nothing to change.`, over: (names, many) => `${names} only ${many ? 'start' : 'starts'} at those hours.`, wider: (names, many) => (many ? `${names} are not only about that: their other messages keep to these hours too.` : `${names} is not only about that: its other messages keep to these hours too.`), merged: 'The hours already left out stay out.', next: 'the next slot', dead: (names, many) => `${names} always ${many ? 'start' : 'starts'} outside these hours: ${many ? 'they' : 'it'} will not run any more.`, unheard: (names, many) => `${names} always ${many ? 'leave' : 'leaves'} outside these hours: you will not get ${many ? 'them' : 'it'} any more.`,
+      tied: (names, many) => `${names} ${many ? 'do' : 'does'} something else after ${many ? 'their messages' : 'its message'}: I leave ${many ? 'them' : 'it'} alone.`, tell: (when, w) => `Tell me ${when}, ${w}`, hub: to => `The alerts of the Hub itself (Settings → Alerts) write to you at any hour, on **${to}**.` },
+    chip: { report: text => `${text} with the state of my services`, replace: name => `Replace “${name}”`, critical: 'Only the critical ones', on: type => `Rather on ${type}`, at: h => `Rather at ${h}:00`, back: 'Also tell me when it is back', normal: 'Also tell me when it is back to normal', log: 'Write it in the Hub’s journal', week: 'Only on weekdays', tell: 'Just tell me', skip: 'Ignore the rest', later: 'Tell me the rest later', nights: 'Not at night', mornings: 'Send me the state of my services every morning' },
   },
 };
 export const CHANNEL_TYPES = { 'out.telegram': 'Telegram', 'out.discord': 'Discord', 'out.slack': 'Slack', 'out.ntfy': 'ntfy' };

@@ -11,7 +11,7 @@ const { openDb } = await import('../server/db/index.js');
 const { WorkflowStore } = await import('../server/workflows/store.js');
 const { Engine } = await import('../server/workflows/engine.js');
 const { Triggers } = await import('../server/triggers.js');
-const { FILTERS, render } = await import('../server/manifest/template.js');
+const { FILTERS, fuseau, poserFuseau, render } = await import('../server/manifest/template.js');
 const { hubReport } = await import('../server/workflows/report.js');
 const { automate } = await import('../server/ai/automations.js');
 
@@ -126,4 +126,34 @@ test('an outage asked for « after five minutes »: short ones stay silent, long
   assert.equal(h.said().length, 2);
   assert.match(h.said()[1], /VIGIE.*42 min/s);
   assert.ok(statuses().every(s => s === 'success'), statuses().join());
+}));
+
+test('« mais pas la nuit »: in the morning, only the outages that are still there, with the time they began', t => hub(async h => {
+  const zone = fuseau(), at = time => new Date(`2026-03-${time}+01:00`).getTime();
+  poserFuseau('Europe/Berlin'); t.after(() => poserFuseau(zone));
+  t.mock.timers.enable({ apis: ['Date'], now: at('06T21:30') });
+  const world = { services: h.all, channels: [], workflows: [], freeName: n => n, raw: () => null, advise: () => [], report: () => h.report().text, builtIn: null };
+  const plan = automate('écris dans le journal quand un service est hors ligne mais pas la nuit', world);
+  const { workflow } = h.store.create({ name: plan.steps[0].args.name, graph: plan.steps[0].args.graph }, 'test');
+  await h.store.setEnabled(workflow.id, true, 'test');
+
+  const clock = async time => { t.mock.timers.setTime(at(time)); await h.engine.tick(); await flush(); };
+  const down = async (id, time) => { await clock(time); Object.assign(h.byId(id), { status: 'offline', status_since: Date.now() }); h.bus.emit('hub.event', { event: 'service.unreachable', instanceId: id, name: h.byId(id).name, detail: 'unreachable', since: Date.now() }); await flush(); };
+  const back = async (id, time) => { await clock(time); Object.assign(h.byId(id), { status: 'online', status_since: Date.now() }); };
+
+  await down('i_map', '06T21:40');
+  assert.equal(h.said().length, 1, 'before the night, at once');
+  await back('i_map', '06T21:50');
+  await down('i_vig', '06T23:10'); await back('i_vig', '07T01:00');
+  await down('i_vig', '07T05:20');
+  await down('i_map', '07T06:30'); await back('i_map', '07T06:45');
+  await clock('07T06:59');
+  assert.equal(h.said().length, 1, 'nobody is woken up');
+  await clock('07T07:01');
+  assert.equal(h.said().length, 2, 'neither the outage that ended, nor the first of the two');
+  assert.match(h.said()[1], /VIGIE/); assert.match(h.said()[1], /05:20/); assert.doesNotMatch(h.said()[1], /07:0|23:10|\{\{|undefined|null/);
+  await down('i_map', '07T07:30');
+  assert.equal(h.said().length, 3, 'in the daytime, at once again');
+  const left = h.db.all('SELECT status FROM executions').map(x => x.status);
+  assert.ok(left.length === 5 && left.every(s => s === 'success'), left.join());
 }));
