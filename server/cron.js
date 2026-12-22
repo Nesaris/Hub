@@ -51,6 +51,12 @@ function offset(t, tz) {
   return off;
 }
 
+/** What the clock on the wall says: the minute of the day, and the day (0 = Sunday). */
+export function wallClock(d = new Date(), tz = fuseau()) {
+  const t = d.getTime(), l = new Date(t + offset(t, tz) * MIN);
+  return { minute: l.getUTCHours() * 60 + l.getUTCMinutes(), day: l.getUTCDay() };
+}
+
 // `l`: a wall clock reading, held in the UTC fields of a date.
 const dayMatches = ([, , dom, mon, dow], l) => {
   if (!mon.set.has(l.getUTCMonth() + 1)) return false;

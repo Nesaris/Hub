@@ -245,7 +245,7 @@ test('a burst of events is worked through, five at a time, none dropped; beyond 
   b.fin();
 });
 
-test('a service that goes down, then comes back, is announced by its name, with how long it was away', t => {
+test('a service that goes down, then comes back, is announced by its name, with since when and how long it was away', t => {
   const b = banc(lecture);
   const seen = [];
   b.db.run("INSERT INTO instances(id,ext_id,name,version,mode,url,status,config,manifest,created) VALUES('i_demo','demo','demo','1.0.0','remote','http://192.0.2.10','online','{}','{}',0)");
@@ -257,7 +257,7 @@ test('a service that goes down, then comes back, is announced by its name, with 
   t.mock.timers.setTime(7_501_000);
   s.setStatus('i_demo', 'online');
   assert.deepEqual(seen, [
-    { event: 'service.unreachable', instanceId: 'i_demo', name: 'demo', detail: 'ECONNREFUSED' },
+    { event: 'service.unreachable', instanceId: 'i_demo', name: 'demo', detail: 'ECONNREFUSED', since: 1000 },
     { event: 'service.back', instanceId: 'i_demo', name: 'demo', downFor: 7500 },
   ]);
   assert.equal(b.db.get("SELECT status_since FROM instances WHERE id='i_demo'").status_since, 7_501_000);

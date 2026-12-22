@@ -64,7 +64,7 @@ test('the report says what answers, what was measured last, what failed and what
   const map = h.report({ instance: 'i_map' });
   assert.deepEqual(map.text.split('\n'), ['🟢 MapMyLAN est en ligne', '', '🔴 Disque (sda) : 91 %', '• CPU : 41,7 %', '• Score : 87/100', '• Disque (sdb) : 40 %'], 'the last value of each, the worst first; an old reading of a fast probe is not news');
   assert.equal(h.report({ instance: 'MapMyLAN', lang: 'en' }).text.split('\n')[3], '• CPU: 41.7%', 'a name does as well as an id');
-  assert.deepEqual([map.ok, map.online, map.total, map.downFor], [false, 1, 1, 0]);
+  assert.deepEqual([map.ok, map.online, map.total, map.downFor, map.downSince], [false, 1, 1, 0, null]);
   assert.equal(h.report({ instance: 'i_vig' }).text, '🟢 VIGIE est en ligne\n\nAucune mesure récente.');
 
   h.db.run("DELETE FROM probe_samples WHERE level='crit'");
@@ -81,6 +81,7 @@ test('the report says what answers, what was measured last, what failed and what
   assert.deepEqual(bad.text.split('\n'), ['⚠️ 2 points à regarder · 1 service sur 2 en ligne', '', '🔴 VIGIE ne répond pas depuis 1 h 35 min (connect ECONNREFUSED 192.0.2.10)', '🟢 MapMyLAN — CPU : 41,7 % · Score : 87/100 · Disque (sdb) : 40 %', '', '⚙️ Workflow en échec : Nightly backup', '⏳ Une validation t’attend dans le Hub']);
   assert.deepEqual([bad.ok, bad.online, bad.offline, bad.failing, bad.approvals], [false, 1, 1, ['Nightly backup'], 1]);
   assert.ok(Math.abs(bad.downFor - 95 * 60) <= 1);
+  assert.equal(bad.downSince, h.byId('i_vig').status_since);
   assert.deepEqual([h.report({ instance: 'i_map' }).failing, h.report({ instance: 'i_map' }).approvals], [[], 0], 'about one service, only that service');
 
   h.all.length = 0;

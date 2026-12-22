@@ -3,7 +3,7 @@
 // its wires. It is a copy. Nothing here saves, tests or turns on anything: only
 // « Valider » runs the plan, as the server has stored it.
 import { I } from './icons.js';
-import { $, $$, html, element, GET, fail } from './lib.js';
+import { $, $$, html, element, GET, fail, clockOf } from './lib.js';
 import { openEditor, recaler } from './editor.js';
 import { buildSteps, graphs } from './workflow-preview.js';
 import { pause, still, travel } from './pilot.js';
@@ -11,12 +11,13 @@ import { pause, still, travel } from './pilot.js';
 const FAR = 0.6;   // building is never watched from further away than this
 const textOf = v => (v === undefined || v === null ? '' : typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v));
 const isOn = v => v === true || v === 'true';
+const written = (field, v) => (field.type === 'time' ? clockOf(v) || '' : textOf(v));
 
 /* The settings of a block are filled in the inspector's own fields. */
 function holds(field, value) {
   if (field.type === 'checkbox') return field.checked === isOn(value);
   if (field.multiple) return [...field.selectedOptions].map(o => o.value).sort().join() === [value].flat().map(String).sort().join();
-  return field.value === textOf(value);
+  return field.value === written(field, value);
 }
 async function enter(field, value, signal, typed) {
   if (field.type === 'checkbox') field.checked = isOn(value);
@@ -26,7 +27,7 @@ async function enter(field, value, signal, typed) {
     if (field.multiple) for (const o of field.options) o.selected = wanted.includes(o.value);
     else field.value = wanted[0];
   } else {
-    const text = textOf(value), steps = typed && field.type !== 'number' && !still() ? Math.min(12, text.length) : 0;
+    const text = written(field, value), steps = typed && !['number', 'time', 'hidden'].includes(field.type) && !still() ? Math.min(12, text.length) : 0;
     for (let i = 1; i < steps && !signal.aborted; i++) {
       field.value = text.slice(0, Math.ceil(text.length * i / steps));
       field.scrollTop = field.scrollHeight;

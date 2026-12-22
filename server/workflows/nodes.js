@@ -5,8 +5,10 @@ import dgram from 'node:dgram';
 import net from 'node:net';
 import { config } from '../config.js';
 import { formatDate } from '../manifest/template.js';
-import { HttpError, parseDuration, sleep } from '../util/common.js';
+import { HttpError, log, parseDuration, sleep } from '../util/common.js';
 import { destinationTcp, sortir } from '../sortie.js';
+import { parseCron } from '../cron.js';
+import { covers, isAlways, opening, readHours } from '../hours.js';
 import { hubReport } from './report.js';
 
 const F = (key, label, type = 'string', extra = {}) => ({ key, label, type, ...extra });
@@ -18,13 +20,21 @@ export const CATEGORIES = [
   ['data', 'Données'], ['net', 'Réseau et système'], ['out', 'Sorties'],
 ];
 
-// outputs : ports de sortie. trigger : nœud de départ.
+// What a window holds back is kept until it opens, this many events at most, and let go one by one.
+const HELD = 100, HELD_EVERY = 3000;
+// What is wrong in fixed settings; an expression has no value before the workflow runs.
+const mistake = read => p => {
+  if (Object.values(p).some(v => String(v).includes('{{'))) return '';
+  try { return read(p) || ''; } catch (e) { return e.message; }
+};
+
+// outputs : ports de sortie. trigger : nœud de départ. check : ce qui ne va pas dans les réglages, dit avant d'activer.
 export const NODE_DEFS = {
   'trigger.manual': { cat: 'trigger', name: 'Lancement manuel', icon: 'play', sub: 'bouton Tester', trigger: true, params: [F('sample', 'Données de test', 'json', { default: {} })] },
   'trigger.webhook': { cat: 'trigger', name: 'Webhook entrant', icon: 'hook', sub: 'POST /hooks/…', trigger: true, params: [
     F('auth', 'Vérification', 'select', { options: [{ value: 'hmac', label: 'Signature HMAC (X-Hub-Signature: sha256=…)' }, { value: 'token', label: 'Jeton (X-Hub-Token)' }], default: 'hmac' }),
   ] },
-  'trigger.cron': { cat: 'trigger', name: 'Planification', icon: 'cal', sub: 'expression cron', trigger: true, params: [F('expr', 'Expression cron', 'cron', { default: '*/5 * * * *', required: true, help: 'minute heure jour mois jour-semaine, à ton heure (le fuseau du Hub)' })] },
+  'trigger.cron': { cat: 'trigger', name: 'Planification', icon: 'cal', sub: 'expression cron', trigger: true, params: [F('expr', 'Expression cron', 'cron', { default: '*/5 * * * *', required: true, help: 'minute heure jour mois jour-semaine, à ton heure (le fuseau du Hub)' })], check: mistake(p => { if (p.expr) parseCron(p.expr); }) },
   'trigger.interval': { cat: 'trigger', name: 'Intervalle', icon: 'refresh', sub: 'toutes les n minutes', trigger: true, params: [F('every', 'Toutes les', 'duration', { default: '10m', required: true })] },
   'trigger.service': { cat: 'trigger', name: 'Déclencheur de service', icon: 'server', sub: 'défini par le service', trigger: true, service: 'trigger', params: [] },
   'trigger.probe': { cat: 'trigger', name: 'Seuil de sonde', icon: 'gauge', sub: 'valeur au-delà d’un seuil', trigger: true, params: [
@@ -67,6 +77,12 @@ export const NODE_DEFS = {
   'logic.dedupe': { cat: 'logic', name: 'Dédoublonner', icon: 'hash', sub: 'ignore la même clé', params: [F('key', 'Clé', 'expression', { required: true }), F('window', 'Pendant', 'duration', { default: '1h' })] },
   'logic.rate': { cat: 'logic', name: 'Limiter le débit', icon: 'clock', sub: 'n passages par période', params: [F('max', 'Maximum', 'integer', { default: 1 }), F('per', 'Par', 'duration', { default: '15m' })] },
   'logic.wait': { cat: 'logic', name: 'Attendre', icon: 'wait', sub: 'délai', params: [F('duration', 'Durée', 'duration', { default: '30s', required: true })] },
+  'logic.hours': { cat: 'logic', name: 'Plage horaire', icon: 'clock', sub: 'à certaines heures seulement', params: [
+    F('days', 'Jours', 'days', { help: 'Aucun choisi = tous les jours' }),
+    F('from', 'De', 'time'), F('to', 'À', 'time', { help: 'Vides = toute la journée. De 22:00 à 07:00 : la nuit, comptée au jour où elle commence' }),
+    F('pass', 'Laisser passer', 'select', { options: [{ value: 'inside', label: 'Pendant ces heures' }, { value: 'outside', label: 'En dehors de ces heures' }], default: 'inside' }),
+    F('else', 'Le reste', 'select', { options: [{ value: 'skip', label: 'Ignorer' }, { value: 'wait', label: 'Garder jusqu’à l’heure voulue' }], default: 'skip', help: `Gardés : ${HELD} événements au plus, relâchés l’un après l’autre` }),
+  ], check: mistake(p => isAlways(readHours(p)) && 'choisis des heures ou des jours') },
   'logic.approval': { cat: 'logic', name: 'Validation humaine', icon: 'shield', sub: 'attend ton accord', outputs: () => ['approved', 'rejected'], params: [F('message', 'Question', 'expression', { default: 'Continuer ?' }), F('timeout', 'Expire après', 'duration', { default: '24h' })] },
   'logic.merge': { cat: 'logic', name: 'Fusionner', icon: 'merge', sub: 'attend toutes les branches', params: [] },
   'logic.sub': { cat: 'logic', name: 'Sous-workflow', icon: 'libre', sub: 'lance un autre workflow', params: [F('workflow', 'Workflow', 'workflow-ref', { required: true }), F('data', 'Données', 'expression', { default: '{{ $json }}' })] },
@@ -191,6 +207,16 @@ export const EXEC = {
     const ms = parseDuration(p.duration, 0);
     if (ms <= 120000) { await sleep(ms); return {}; }
     return { wait: { until: Date.now() + ms } };
+  },
+  // A test shows what comes next: it does not wait for the hour.
+  'logic.hours': (p, x) => {
+    const hours = readHours(p), outside = p.pass === 'outside', now = Date.now();
+    if (x.ctx.$execution.mode === 'test' || covers(hours, new Date(now)) !== outside) return {};
+    const next = p.else === 'wait' && opening(hours, { outside, after: new Date(now) });
+    if (!next) return { port: null };
+    const held = x.engine.held(x.workflowId);
+    if (held >= HELD) { log.warn('plage horaire', `${x.workflowName} : ${HELD} événements attendent déjà, les suivants sont ignorés`); return { port: null, output: { skipped: true, held } }; }
+    return { wait: { until: next.getTime() + held * HELD_EVERY, again: true } };
   },
   'logic.approval': (p, x) => ({ approval: { message: asText(p.message), expires: Date.now() + parseDuration(p.timeout, 86400e3) } }),
   'logic.merge': () => ({}),

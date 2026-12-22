@@ -137,7 +137,7 @@ export class Engine {
     for (const gn of graph.nodes) Object.defineProperty(nodeCtx, gn.name, { enumerable: true, get: () => ({ json: outputOf(gn.id) }) });
     const exprCtx = input => ({
       $json: input, $input: input, $trigger: ex.trigger_data, $vars: vars, $now: new Date().toISOString(), ...tempsLisible(),
-      $execution: { id: exId, mode: ex.mode, workflow: wfRow?.name },
+      $execution: { id: exId, mode: ex.mode, workflow: wfRow?.name, started: new Date(ex.started).toISOString() },
       $node: nodeCtx,
     });
 
@@ -237,7 +237,7 @@ export class Engine {
           this.bus.emit('approval', { id: apId, executionId: ex.id, workflow: wfName, message: r.approval.message });
           return;
         }
-        if (r.wait) { Object.assign(s, { status: 'waiting', until: r.wait.until }); return; }
+        if (r.wait) { Object.assign(s, { status: 'waiting', until: r.wait.until, ...(r.wait.again ? { again: true } : {}) }); return; }
         const output = r.output === undefined ? input : r.output;
         Object.assign(s, { status: 'done', output: redact(output, secrets), port: r.port === undefined ? 'main' : r.port, finished: Date.now(), attempts: attempt + 1 });
         if (r.stop) s.stop = r.stop;
@@ -279,7 +279,7 @@ export class Engine {
     exigerOuvert(this.db, 'workflows');
     if (!/^out\./.test(node.type) || !EXEC[node.type]) throw new Error(`Seuls les nœuds d'envoi (out.*) se lancent seuls, pas « ${node.type} »`);
     const n = { id: 'essai', name: 'Essai', params: {}, ...node };
-    const ctx = { $json: {}, $input: {}, $trigger: {}, $vars: this.vars(), $now: new Date().toISOString(), ...tempsLisible(), $execution: { id: 'essai', mode: 'test' }, $node: {} };
+    const ctx = { $json: {}, $input: {}, $trigger: {}, $vars: this.vars(), $now: new Date().toISOString(), ...tempsLisible(), $execution: { id: 'essai', mode: 'test', started: new Date().toISOString() }, $node: {} };
     const p = this.renderParams(n, ctx);
     const def = this.store.defOf(n);
     const manque = (def?.params || []).filter(f => f.required && (p[f.key] === undefined || p[f.key] === '')).map(f => f.label);
@@ -318,18 +318,26 @@ export class Engine {
     return { ok: true };
   }
 
+  /** How many executions of a workflow are waiting for an hour or an approval. */
+  held(workflowId) { return this.db.get(`SELECT COUNT(*) n FROM executions WHERE workflow_id=? AND status='waiting'`, workflowId).n; }
+
   pendingApprovals() {
     return this.db.all(`SELECT a.*, w.name workflow FROM approvals a JOIN executions e ON e.id=a.execution_id JOIN workflows w ON w.id=e.workflow_id WHERE a.status='pending' ORDER BY a.created DESC`);
   }
 
   // tick : reprend les attentes échues, expire les validations
   async tick() {
-    for (const ex of this.db.all(`SELECT id, state FROM executions WHERE status='waiting'`)) {
+    for (const ex of this.db.all(`SELECT e.id, e.state, w.enabled FROM executions e JOIN workflows w ON w.id=e.workflow_id WHERE e.status='waiting'`)) {
       const st = JSON.parse(ex.state);
       let changed = false;
       for (const [nid, s] of Object.entries(st.nodes)) {
         if (s.status !== 'waiting') continue;
-        if (s.until && s.until <= Date.now()) { Object.assign(s, { status: 'done', port: 'main', output: s.input, finished: Date.now() }); delete s.inputs; changed = true; }
+        if (s.until && s.until <= Date.now()) {
+          // Hours read the clock again: the Hub may have been stopped when they opened. What they held is dropped if the workflow was switched off since.
+          if (s.again && ex.enabled) s.status = 'running';
+          else { Object.assign(s, s.again ? { status: 'done', port: null, output: { stopped: true } } : { status: 'done', port: 'main', output: s.input }, { finished: Date.now() }); delete s.inputs; }
+          changed = true;
+        }
         if (s.approval && s.expires <= Date.now()) {
           this.db.run(`UPDATE approvals SET status='expired' WHERE id=?`, s.approval);
           Object.assign(s, { status: 'done', port: 'rejected', output: { approved: false, expired: true }, finished: Date.now() }); delete s.inputs; changed = true;

@@ -299,6 +299,7 @@ Format d'un graphe :
 - lien : {"from": "n1", "port": "main", "to": "n2"}. Ports spéciaux : logic.if -> "true"/"false", logic.approval -> "approved"/"rejected", logic.switch et ai.classify -> une valeur de cas ou "autre".
 - expressions dans les paramètres : {{ $json.champ }} (sortie du nœud précédent), {{ $trigger.champ }}, {{ $node["Nom"].json.champ }}, filtres | upper | default("x") | json | length.
 - l'heure et la date, dans le fuseau de l'utilisateur : {{ $heure }} → « 12:30 », {{ $date }} → « 24/09/2026 », {{ $maintenant }} → les deux. Mets exactement ce qui est demandé : l'heure demandée = {{ $heure }}, pas la date ; une date d'un champ : {{ $trigger.date | date("DD/MM/YYYY HH:mm") }}. Jamais {{ $now }} dans un message : c'est l'heure machine, en UTC.
+- à certaines heures ou certains jours seulement (« pas la nuit », « en semaine ») : logic.hours juste après le déclencheur, {"days": "1-5" (comme en cron, absent = tous les jours), "from": "08:00", "to": "22:00", "pass": "inside" | "outside", "else": "skip" (ce qui arrive en dehors est ignoré) | "wait" (gardé jusqu'à l'ouverture, pour un message)}. L'heure de l'événement gardé : {{ $execution.started | date("DD/MM/YYYY HH:mm") }}.
 - Une action de risque "destructive" doit être précédée d'un nœud logic.approval.
 - Place les nœuds de gauche à droite (x += 280, y ≈ 200, branches à y ± 150).
 Nœuds intégrés disponibles : ${ctx.nodes.join('; ')}.

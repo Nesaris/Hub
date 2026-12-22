@@ -66,7 +66,9 @@ export function hubReport({ db, services, store }, { instance = '', lang = 'fr' 
   const said = r => (r.status === 'online' ? w.online : r.status === 'installing' ? w.busy : r.status === 'error' ? w.broken : w.offline(r.since ? FILTERS.duration((Date.now() - r.since) / 1000) : ''));
   const why = r => (r.detail && r.status !== 'online' ? ` (${cut(r.detail, 90)})` : ''), measure = x => `${x.name}${w.sep}${x.shown}`;
 
-  const downFor = Math.max(0, ...rows.filter(r => r.status === 'offline' && r.since).map(r => Math.floor((Date.now() - r.since) / 1000)));
+  // Since when, as in the event of the outage: equal, it is still the same one.
+  const down = rows.filter(r => r.status === 'offline' && r.since).map(r => r.since);
+  const downSince = down.length ? Math.min(...down) : null, downFor = downSince ? Math.max(0, Math.floor((Date.now() - downSince) / 1000)) : 0;
 
   const lines = [];
   if (!rows.length) lines.push(w.none);
@@ -86,5 +88,5 @@ export function hubReport({ db, services, store }, { instance = '', lang = 'fr' 
   for (const name of failing.slice(0, WORKFLOWS)) lines.push(`⚙️ ${w.failing}${w.sep}${cut(name, 80)}`);
   if (failing.length > WORKFLOWS) lines.push(w.more(failing.length - WORKFLOWS));
   if (approvals) lines.push(`⏳ ${w.waiting(approvals)}`);
-  return { ok: !worries, online, offline: rows.length - online, downFor, total: rows.length, services: rows.map(({ readings: r, ...x }) => ({ ...x, readings: r.map(({ shown, ...y }) => y) })), failing, approvals, text: lines.join('\n') };
+  return { ok: !worries, online, offline: rows.length - online, downFor, downSince, total: rows.length, services: rows.map(({ readings: r, ...x }) => ({ ...x, readings: r.map(({ shown, ...y }) => y) })), failing, approvals, text: lines.join('\n') };
 }

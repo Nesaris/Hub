@@ -482,6 +482,7 @@ export async function openEditor(stage, wfId, app, draft = null) {
       if (form) {
         const d = defOf(n);
         if (n.instanceId) bindDynamic(form, n.instanceId, n.type === 'trigger.service' ? 'trigger' : 'action', n.ref);
+        else { bindRiches(form); bindConditions(form); }
         let t;
         form.oninput = form.onchange = ev => {
           clearTimeout(t);

@@ -178,6 +178,31 @@ export function champForm(f, value, ctx = {}, prefix = 'f') {
 const texteDe = x => (x === undefined || x === null ? '' : typeof x === 'object' ? JSON.stringify(x, null, 2) : String(x));
 const optionsDe = list => (list || []).map(o => (typeof o === 'object' ? o : { value: o, label: o }));
 
+/* Days as a cron expression writes them (« 1-5 », « 6,0 »), shown Monday first.
+   None chosen, like all of them, is every day. null: an expression. */
+const WEEK = [['1', 'L', 'Lundi'], ['2', 'M', 'Mardi'], ['3', 'M', 'Mercredi'], ['4', 'J', 'Jeudi'], ['5', 'V', 'Vendredi'], ['6', 'S', 'Samedi'], ['0', 'D', 'Dimanche']];
+function readDays(text) {
+  const days = new Set();
+  for (const part of text.replace(/\s+/g, '').split(',')) {
+    const m = /^([0-7])(?:-([0-7]))?$/.exec(part);
+    if (!m && part && part !== '*') return null;
+    if (m) for (let d = Number(m[1]); d <= Number(m[2] ?? m[1]); d++) days.add(String(d % 7));
+  }
+  return days;
+}
+function writeDays(days) {
+  const l = WEEK.map(([d]) => d).filter(d => days.has(d));
+  if (l.length === 7) return '';
+  return l.length > 2 && l.every((d, i) => d !== '0' && (!i || d - l[i - 1] === 1)) ? `${l[0]}-${l.at(-1)}` : l.join(',');
+}
+/** An hour as its field wants it: « 8h30 » is 08:30. null: an expression. */
+export function clockOf(v) {
+  const text = texteDe(v).trim(), m = /^(\d{1,2})\s*(?:[:h]\s*([0-5]\d)?)?$/i.exec(text);
+  return !text ? '' : m && m[1] <= 24 ? `${String(m[1] % 24).padStart(2, '0')}:${m[2] || '00'}` : null;
+}
+// What the day and hour pickers cannot show is edited as text.
+const typeOf = (f, v) => ((f.type === 'days' && !readDays(texteDe(v))) || (f.type === 'time' && clockOf(v) === null) ? 'expression' : f.type);
+
 function controle(f, value, ctx = {}, prefix = 'f') {
   const idAttr = `${prefix}_${f.key}`;
   // Un défaut calculé par le Hub ({{hub.ip}}…) ne s'affiche pas brut : vide, il est rempli au déploiement.
@@ -186,7 +211,7 @@ function controle(f, value, ctx = {}, prefix = 'f') {
   const label = html`<label for=${idAttr}>${f.label}${f.required ? ' *' : ''}</label>`;
   const help = f.help ? html`<div class="help">${f.help}</div>` : '';
   let ctrl;
-  switch (f.type) {
+  switch (typeOf(f, v)) {
     case 'boolean':
       return html`<label class="check full"><input type="checkbox" id=${idAttr} data-key=${f.key} data-type="boolean" checked=${v === true || v === 'true'}> ${f.label}</label>${help}`;
     case 'select': case 'multiselect': {
@@ -233,6 +258,16 @@ function controle(f, value, ctx = {}, prefix = 'f') {
       </div>`;
       return html`<div class="fl full">${label}${ctrl}${help}</div>`;
     }
+    case 'days': {
+      const days = readDays(texteDe(v));
+      ctrl = html`<div class="jours field" role="group" aria-label=${f.label} data-days>
+        <input type="hidden" data-key=${f.key} data-type="days" value=${texteDe(v)}>
+        ${WEEK.map(([d, short, name], i) => html`<button type="button" id=${i ? null : idAttr} data-day=${d} aria-pressed=${String(days.has(d))} aria-label=${name} title=${name}>${short}</button>`)}
+      </div>`;
+      break;
+    }
+    case 'time':
+      ctrl = html`<input class="field" type="time" id=${idAttr} data-key=${f.key} data-type="time" value=${clockOf(v)}>`; break;
     case 'number': case 'integer':
       ctrl = html`<input class="field" type="text" inputmode="decimal" id=${idAttr} data-key=${f.key} data-type=${f.type} value=${texteDe(v)}>`; break;
     default: {
@@ -355,8 +390,23 @@ function bindVoix(box) {
   if (cache.value.startsWith('eleven:')) charger();
 }
 
-/** Active les champs riches (mots, voix) d'un formulaire rendu par formulaire(). */
+/* The seven days: a press adds one or takes it away. What is written in the
+   hidden field, as when a plan is shown, is what the buttons say. */
+function bindDays(box) {
+  const field = $('[data-type="days"]', box), all = $$('[data-day]', box);
+  const days = () => readDays(field.value) || new Set();
+  field.addEventListener('change', () => { const on = days(); for (const b of all) b.setAttribute('aria-pressed', String(on.has(b.dataset.day))); });
+  for (const b of all) b.onclick = () => {
+    const on = days();
+    if (!on.delete(b.dataset.day)) on.add(b.dataset.day);
+    field.value = writeDays(on);
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+}
+
+/** Active les champs riches (mots, voix, jours) d'un formulaire rendu par formulaire(). */
 export function bindRiches(root) {
+  $$('[data-days]', root).forEach(b => { if (!b._lie) { b._lie = true; bindDays(b); } });
   $$('[data-tags]', root).forEach(b => { if (!b._lie) { b._lie = true; bindTags(b); } });
   $$('[data-vpick]', root).forEach(b => { if (!b._lie) { b._lie = true; bindVoix(b); } });
 }

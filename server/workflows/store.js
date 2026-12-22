@@ -253,6 +253,8 @@ export class WorkflowStore {
         const v = n.params[f.key];
         if (f.required && (v === undefined || v === '' || v === null) && f.default === undefined) problems.push({ node: n.id, message: `${n.name} : « ${f.label} » (${f.key}) est requis${this.donneesDispo(graph)}` });
       }
+      const wrong = forEnable && def.check?.(n.params);
+      if (wrong) problems.push({ node: n.id, message: `${n.name} : ${wrong}` });
     }
     const names = graph.nodes.map(n => n.name);
     const dup = names.find((x, i) => names.indexOf(x) !== i);

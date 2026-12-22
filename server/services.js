@@ -1345,7 +1345,7 @@ export class Services {
     if (!cur || (cur.status === status && cur.status_detail === detail)) return;
     this.db.run('UPDATE instances SET status=?, status_detail=?, status_since=? WHERE id=?', status, detail, cur.status === status ? cur.status_since : now, instId);
     this.bus.emit('instance', { id: instId, status, detail });
-    if (cur.status === 'online' && status === 'offline') this.bus.emit('hub.event', { event: 'service.unreachable', instanceId: instId, name: cur.name, detail });
+    if (cur.status === 'online' && status === 'offline') this.bus.emit('hub.event', { event: 'service.unreachable', instanceId: instId, name: cur.name, detail, since: now });
     if (cur.status === 'offline' && status === 'online') this.bus.emit('hub.event', { event: 'service.back', instanceId: instId, name: cur.name, downFor: cur.status_since ? Math.round((now - cur.status_since) / 1000) : null });
   }
 
