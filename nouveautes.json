@@ -3,10 +3,11 @@
     "version": "0.40.0",
     "date": "2026-12-22",
     "points": [
-      "The Hub now updates itself. When a new version is published, the top bar says so, with “Mettre à jour” and “Plus tard”.",
+      "The Hub now updates itself. When a new version is published, the top bar says so, with “Update” and “Later”.",
       "Settings opens with an update card: the version you run, what is new, the services that are behind, and a button to check now.",
       "Your services keep running while the Hub is replaced. If the new version does not start, the one you had comes back and the card tells you why.",
-      "While a service updates, clicking its button opens the steps, as it was meant to."
+      "While a service updates, clicking its button opens the steps, as it was meant to.",
+      "The image runs on Node.js 24.24.0 and builds Docker Compose with Go 1.27.5, which fix high-severity flaws of the previous versions."
     ]
   },
   {
