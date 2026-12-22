@@ -257,6 +257,10 @@ function show(signal) {
 const place = p => { pointer.style.transform = `translate(${p.x}px,${p.y}px)`; };
 export function hidePointer() { pointer?.remove(); pointer = null; at = null; }
 
+/* A page that opens fades in, and what is in it does not count as visible
+   before its first frame: when the data arrive faster than that, wait. */
+export const appeared = (page, signal) => Promise.race([Promise.allSettled((page.getAnimations?.() || []).map(a => a.finished)), pause(800, signal)]);
+
 /* Move the cursor to an element, wherever it is now: true once it rests on
    it, false when the element is not on screen (the cursor then stays put).
    `label` is what it carries there, `scroll: false` when the caller has

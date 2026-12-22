@@ -5,7 +5,7 @@ import { porte, pageSecurite, pageComptes, basculeTheme, appliquerTheme, icone, 
 import { courbe, jauge, calendrier } from '/socle/graphes.js';
 import { installerDisposition, controleDisposition, choisirDisposition, choixPersonnel, schemaDisposition, LIBELLES_DISPOSITION } from '/socle/disposition.js';
 import { I, P } from './icons.js';
-import { destinations, selectRows, searchWord, targets, norm, indicate, travel } from './pilot.js';
+import { destinations, selectRows, searchWord, targets, norm, indicate, appeared, travel } from './pilot.js';
 import { graphs } from './workflow-preview.js';
 import { openDraft } from './draft.js';
 import { $, $$, html, poser, rendre, element, defileEncore, api, session, GET, POST, PUT, PATCH, DEL, toast, fail, pulse, modal, confirmBox, formulaire, champForm, readForm, bindDynamic, when, precision, sparkSvg, statusTag, originChip, ecouterApercu } from './lib.js';
@@ -2795,6 +2795,7 @@ async function guideAnswer(p, index = null) {
     if (S.guide !== d) return;
     const page = $('#page');
     const rows = fresh ? [] : guideBar(p, d, page, nav.title, routes.length > 1 && (() => guideAnswer(p, (at + 1) % routes.length).catch(fail)));
+    await appeared(page, signal);
     if (signal.aborted) return;
     if (at === build) {
       await travel(fresh ? $('#newWf', page) : rows[0], signal, { click: true });
@@ -2810,6 +2811,7 @@ async function openPlan(p, d, signal) {
   // The plan needs room: on an ordinary screen the conversation folds away.
   if (S.aiOpen && $('#stage').clientWidth < 1100) toggleAi();
   await navigate('draft', p, d);
+  await appeared($('#page'), signal);
   return S.draft?.play(signal);
 }
 /* Above a page the assistant opened: what it kept there, and the way out. */
