@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.39.0",
+    "date": "2026-12-22",
+    "points": [
+      "Automations no longer need an AI model. Write “tell me when a service has been down for 10 minutes” or “every morning at 8, send me a summary of my services” and the Hub builds the workflow itself, in English or French, for you to approve. Correct it the same way: “only on weekdays”, “at 9 instead”, “on Discord too”.",
+      "Choose when you want to be left alone: “not at night”, “from 23:00 to 08:00 instead”, or “stop writing to me at night” for every workflow at once. What happens meanwhile is told when the hours open, and an outage only if it is still going on. In the editor, the new “Plage horaire” block does the same.",
+      "Give orders by name or to several workflows at once: “turn off all my automations”, “turn them back on”, “stop writing to me”. The assistant opens without any AI connected, and says what it can do alone.",
+      "No event is lost any more: triggers arm themselves again when their service answers, bursts wait their turn instead of being dropped, and what was already announced is remembered over a restart.",
+      "Schedules follow your clock, daylight saving included. Check the ones you had shifted by hand to make up for the difference.",
+      "Approvals answered late and waits longer than 15 minutes no longer fail.",
+      "New blocks and events: “État des services” writes a report ready to send, “Service de retour” fires when a service is back, and every page says since when a service has been down."
+    ]
+  },
+  {
     "version": "0.38.0",
     "date": "2026-12-21",
     "points": [

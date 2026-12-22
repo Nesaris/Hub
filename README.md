@@ -33,6 +33,7 @@ Running a homelab means juggling a dozen containers, configs and dashboards. The
 - **One-click installs** of services straight from GitHub, as extensions.
 - **Workflows** between services: triggers, actions and probes exposed by each service, with a visual editor.
 - **AI assistant** that proposes configurations — by default every plan waits for your click.
+- **Automations in a sentence**: “tell me when a service has been down for 10 minutes” becomes a workflow to approve, built by the Hub itself — with any AI model, or none.
 - **Measured overview** — network traffic of the host and of each extension, CPU, memory, service uptime over 24 h / 7 d / 30 d, printable as an A4 report.
 - **Secure by design** — Docker driven through a socket proxy (never the raw socket), secrets sealed with master keys stored outside the data volume, Argon2id passwords, passkeys, TOTP and a security log.
 - **Zero npm dependencies**, SQLite (`node:sqlite`), no build step, light & dark themes.

@@ -630,3 +630,13 @@ The Hub sends expiring notices only to opted-in local installations over their e
 ## 0.38.0 · Workflow proposals built in the editor
 
 The draft shown in the editor is a copy held by the page: it cannot save, test, enable or run anything, and its fields are read-only once it is complete. Approving sends only the plan's identifier to the existing administrator route, which runs the plan as the server stored it, under the same autonomy setting, checks and audit log. A plan replaced by a newer proposal is refused, and a step with reported problems never runs. The assistant's cursor only goes to an element that is visible and on top at that moment, and any gesture of the reader stops it. A pending plan goes back to the model without its block positions, and not at all beyond 12,000 characters. No route, permission or outbound call is added; the content security policy is unchanged.
+
+## 0.39.0 · Automations read by the Hub itself
+
+A sentence such as “tell me when a service goes down” is now read by the Hub, without a model. It produces the same plan as a model would: the same review of every step, the same autonomy setting, the same administrator route and the same click before anything exists. The reader only names what is already there (installed services, their declared triggers and actions, accounts already in Keys & API) and never writes a secret: messages use the vault's references. A destructive action still gets its approval step, and the graph is refused without it. A request longer than 400 characters, or an order about existing workflows longer than 160, is left to the model, and a test makes sure that a long, twisted sentence cannot hold the process.
+
+Orders about several workflows at once list every workflow in the plan. “Turn everything off” alone is not guessed. Quiet hours are a plan like any other: it names each workflow it changes, only adds, changes or removes “Plage horaire” blocks and the check that goes with them, makes a message that waits give the time of the event, sends sealed values back sealed, and leaves alone a workflow where something else depends on the message. Messages held back until the hours open live in the database, at most 100 per workflow, and are dropped if the workflow was turned off meanwhile.
+
+An answer may say which page to open. The interface only follows a known page name and looks for the item by its text, never by a selector received from the server's answer.
+
+Triggers, waits and approvals now survive a restart from the database; the queue of waiting events is bounded, and what is dropped beyond the limit is written in the journal. No route, permission or outbound call is added; the content security policy is unchanged.
