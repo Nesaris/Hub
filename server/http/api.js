@@ -65,7 +65,7 @@ export function registerRoutes(routeur, h) {
 
   // Les lignes du journal ne partent qu'aux administrateurs, comme /api/audit.
   // Les échanges avec l'assistant ne partent qu'au compte qui les a.
-  r.get('/api/events', ctx => sse(ctx, bus, ['install', 'instance', 'workflow', 'execution', 'execution.node', 'probe', 'approval', 'catalog', 'agent.token', 'agent.ecoute', ...(ctx.compte?.role === 'admin' ? ['audit'] : [])], { vivante: ctx.vivante, pour: d => d?.compte === undefined || d.compte === ctx.compte?.id }), { stream: true });
+  r.get('/api/events', ctx => sse(ctx, bus, ['install', 'instance', 'workflow', 'execution', 'execution.node', 'probe', 'approval', 'catalog', 'agent.token', 'agent.ecoute', ...(ctx.compte?.role === 'admin' ? ['audit', 'hub.maj'] : [])], { vivante: ctx.vivante, pour: d => d?.compte === undefined || d.compte === ctx.compte?.id }), { stream: true });
 
   // Vue d'ensemble
   r.get('/api/overview', async ctx => {
@@ -369,6 +369,10 @@ export function registerRoutes(routeur, h) {
   }, { role: 'admin' });
   r.post('/api/instances/:id/manifest', ctx => { const out = services.syncManifest(ctx.params.id, ctx.user); probes.sync(); return out; }, { role: 'admin' });
   r.post('/api/instances/:id/autos', ctx => h.capabilities.recreer(ctx.params.id, ctx.user), { role: 'admin' });
+  // La mise à jour du Hub lui-même (server/maj-hub.js).
+  r.get('/api/hub/maj', () => h.majHub.etat(), { role: 'admin' });
+  r.post('/api/hub/maj/verifier', () => h.majHub.verifier(), { role: 'admin', quota: { nom: 'maj-hub', minute: 6, jour: 200 } });
+  r.post('/api/hub/maj', ctx => h.majHub.lancer(ctx.user), { role: 'admin', renfort: true });
   // Une mise à jour à la version du catalogue : aussi par un jeton « maintenance » (créé sur la machine, docker exec hub node server/cli.js jeton <nom> maintenance).
   r.post('/api/instances/:id/update', async ctx => { const out = await services.update(ctx.params.id, ctx.user); probes.sync(); return out; }, { role: 'admin', jeton: 'maintenance' });
   // Un réglage secret rempli par une clé de Clés & API : le Hub la transmet, sa valeur ne transite pas ici.

@@ -73,7 +73,7 @@ let es;
 function connectEvents() {
   es?.close();
   es = new EventSource('/api/events');
-  for (const ev of ['install', 'instance', 'workflow', 'execution', 'execution.node', 'probe', 'approval', 'catalog', 'audit', 'agent.token', 'agent.ecoute']) {
+  for (const ev of ['install', 'instance', 'workflow', 'execution', 'execution.node', 'probe', 'approval', 'catalog', 'audit', 'agent.token', 'agent.ecoute', 'hub.maj']) {
     es.addEventListener(ev, m => { const d = JSON.parse(m.data); for (const fn of listeners.get(ev) || []) fn(d); });
   }
 }
@@ -174,6 +174,8 @@ async function boot() {
   // suite) : une version poussée sur GitHub se voit sans rien cliquer.
   if (session.role === 'admin') {
     POST('/api/catalog/refresh', { auto: true }).then(annoncerMisesAJour).catch(() => {});
+    GET('/api/hub/maj').then(recevoirMajHub).catch(() => {});
+    es.addEventListener('hub.maj', m => recevoirMajHub(JSON.parse(m.data).etat));
     if (!updateLink) proposerIa().catch(() => {});
     let timer;
     function refreshUpdates() {
@@ -240,13 +242,17 @@ const updateLabels = {
 };
 const postponed = new Map();
 let availableUpdates = [];
+/* Le Hub lui-même (server/maj-hub.js) passe devant les services : même bandeau,
+   même bouton, l'identifiant « hub ». `majHub` est le dernier état reçu. */
+let majHub = null;
+const hubAMettreAJour = () => ((majHub?.disponible || majSuivi.has('hub')) && majHub.derniere ? [{ id: 'hub', name: 'Hub', miseAJour: majHub.derniere }] : []);
 const noticeKey = i => 'hub:later:' + session.user + ':' + i.id;
 const noticeVersion = i => JSON.stringify([i.miseAJour, i.imageNeuve, i.remplacePar?.id]);
 function drawUpdates() {
-  const bar = $('#serviceUpdates'), settings = $('#settingsUpdates');
+  const bar = $('#serviceUpdates');
   if (!bar || session.role !== 'admin') return;
   const [one, many, update, later, show, image] = updateLabels[document.documentElement.lang.split('-')[0]] || updateLabels.en;
-  const pending = availableUpdates.filter(i => {
+  const pending = [...hubAMettreAJour(), ...availableUpdates].filter(i => {
     const key = noticeKey(i);
     try { return localStorage.getItem(key) !== noticeVersion(i); }
     catch { return postponed.get(key) !== noticeVersion(i); }
@@ -273,10 +279,78 @@ function drawUpdates() {
       drawUpdates();
     };
   }
-  if (settings) {
-    settings.hidden = !availableUpdates.length;
-    poser(settings, availableUpdates.map(i => html`<div class="service-update"><div class="up-info"><b>${one}</b> <span>${label(i)}</span></div>${action(i)}</div>`));
-    bind(settings);
+  const n = $('[data-cnt="settings"]');
+  if (n) poser(n, hubAMettreAJour().length ? html`<span class="maj-pastille" title="Nouvelle version du Hub">maj</span>` : '');
+  peindreCarteMaj();
+}
+/* La carte « Mise à jour », la première de Réglages : le Hub d'abord, puis les
+   services en retard. Elle reste là quand tout est à jour, avec sa vérification. */
+function peindreCarteMaj() {
+  const corps = $('#majLignes');
+  if (!corps) return;
+  const m = majHub, dispo = hubAMettreAJour().length > 0, suivi = majSuivi.get('hub');
+  const n = availableUpdates.length + (dispo ? 1 : 0);
+  $('#majResume').textContent = n ? `${n} mise${n > 1 ? 's' : ''} à jour disponible${n > 1 ? 's' : ''}.` : m && !m.erreur ? 'Tout est à jour.' : 'Le Hub et ses services.';
+  const r = m?.resultat;
+  const etat = m ? [m.verifieLe ? `vérifié ${when(m.verifieLe)}` : 'pas encore vérifié', r?.ok && r.vers === m.version ? `installé ${when(r.date)}` : ''].filter(Boolean).join(' · ') : '';
+  poser(corps, html`
+    <div class="setrow"><span class="itile">${logoMarque(16)}</span>
+      <div class="grow"><b>Hub</b><small>${m ? `${m.version}${dispo ? ` → ${m.derniere}` : ''} · ${etat}` : 'Lecture…'}</small></div>
+      <div class="r">${dispo ? html`<button type="button" class="btn solid sm" data-maj="hub">${I('refresh', 14)}Mettre à jour</button>` : m?.verifieLe && !m.erreur ? html`<span class="tag"><span class="d"></span>à jour</span>` : ''}</div>
+      ${m?.erreur ? html`<div class="errbox maj-large">La recherche de nouvelle version a échoué : ${m.erreur}</div>` : ''}
+      ${r && !r.ok && dispo && !suivi ? html`<div class="errbox maj-large">La mise à jour vers ${r.vers} n’a pas abouti (${when(r.date)}) : ${r.message}. Le Hub tourne toujours en ${m.version}.</div>` : ''}
+      ${dispo && m.notes.length ? html`<div class="maj-large maj-notes"><b>Nouveautés de la version ${m.derniere}</b><ul>${m.notes.map(x => html`<li>${x}</li>`)}</ul></div>` : ''}
+      ${dispo ? html`<small class="maj-large">Quelques minutes, puis le Hub redémarre seul. Les services continuent de tourner ; si la nouvelle version ne démarre pas, l’actuelle revient.</small>` : ''}
+    </div>
+    ${availableUpdates.map(i => html`<div class="setrow">${tuileExt(i.extId, i.ext?.icon, i.miseAJour)}
+      <div class="grow"><b>${i.name}</b><small>${i.version} → ${[i.remplacePar?.name, i.imageNeuve ? 'nouvelle image' : i.miseAJour].filter(Boolean).join(' ')}</small></div>
+      <div class="r"><button type="button" class="btn sm" data-maj=${i.id}>${I('refresh', 14)}Mettre à jour</button></div></div>`)}`);
+  $$('[data-maj]', corps).forEach(b => { b.onclick = () => actionMaj(b.dataset.maj); });
+  for (const id of majSuivi.keys()) peindreMaj(id, corps);
+}
+function recevoirMajHub(etat) {
+  majHub = etat;
+  const e = majSuivi.get('hub');
+  if (e?.etat === 'cours' && etat.enCours) { e.lignes = etat.enCours.etapes; e.ouvert?.(); }
+  if (etat.enCours && !etat.enCours.fini) suivreMajHub().catch(fail);
+  drawUpdates();
+}
+async function lancerMajHub() {
+  if (majSuivi.has('hub')) return;
+  // La vérification d'identité s'ouvre d'elle-même s'il le faut (renfort du socle).
+  recevoirMajHub(await POST('/api/hub/maj', {}));
+}
+/* Suivre la mise à jour du Hub jusqu'au bout, redémarrage compris : l'ancien
+   Hub répond d'abord avec ses étapes, puis plus rien, puis le nouveau (la page
+   se recharge) ou l'ancien revenu, qui donne la raison. */
+async function suivreMajHub() {
+  if (majSuivi.has('hub')) return;
+  const { version: vers } = majHub.enCours, resultatAvant = majHub.resultat?.date || 0;
+  const e = { lignes: majHub.enCours.etapes, etat: 'cours', ouvert: null, nom: 'Hub', sub: `${majHub.version} → ${vers}` };
+  majSuivi.set('hub', e);
+  const finir = (etat, ligne) => {
+    e.lignes = [...e.lignes, ligne]; e.etat = etat;
+    drawUpdates(); e.ouvert?.();
+    if (etat === 'fini') { toast(`Le Hub est en ${vers}`); setTimeout(() => location.reload(), 1500); }
+    else setTimeout(() => { majSuivi.delete('hub'); drawUpdates(); }, 6000);
+  };
+  let muetDepuis = 0, revenuDepuis = 0;
+  for (;;) {
+    await new Promise(r => setTimeout(r, 2000));
+    let s;
+    try { s = await GET('/api/hub/maj'); } catch {
+      muetDepuis ||= Date.now();
+      if (!e.redemarre) { e.redemarre = true; peindreMaj('hub'); }
+      if (Date.now() - muetDepuis > 10 * 60e3) return finir('echec', { step: 'Le Hub ne répond plus depuis dix minutes', state: 'error' });
+      continue;
+    }
+    muetDepuis = 0; majHub = s;
+    if (s.version === vers) return finir('fini', { step: `Le Hub tourne en ${vers}`, state: 'ok' });
+    if (s.enCours) {
+      e.lignes = s.enCours.etapes; peindreMaj('hub'); e.ouvert?.();
+      if (s.enCours.fini) return finir('echec', { step: `Mise à jour arrêtée : le Hub reste en ${s.version}`, state: 'error' });
+    } else if (s.resultat && !s.resultat.ok && s.resultat.date > resultatAvant) return finir('echec', { step: s.resultat.message, state: 'error' });
+    else if (Date.now() - (revenuDepuis ||= Date.now()) > 3 * 60e3) return finir('echec', { step: `Le Hub est revenu en ${s.version}`, state: 'error' });
   }
 }
 window.addEventListener('storage', e => { if (e.key?.startsWith('hub:later:')) drawUpdates(); });
@@ -821,13 +895,13 @@ function peindreMaj(id, racine = document) {
     b.title = e.etat === 'cours' && dernier ? `Voir le détail — ${dernier}` : 'Voir le détail';
     b.textContent = '';
     if (e.etat === 'cours') b.append(Object.assign(document.createElement('span'), { className: 'spin' }));
-    b.append(Object.assign(document.createElement('span'), { className: 'maj-txt', textContent: e.etat === 'cours' ? 'Installation…' : e.etat === 'fini' ? 'Terminé' : 'Échec' }));
+    b.append(Object.assign(document.createElement('span'), { className: 'maj-txt', textContent: e.etat === 'cours' ? (e.redemarre ? 'Redémarrage…' : 'Installation…') : e.etat === 'fini' ? 'Terminé' : 'Échec' }));
   });
 }
 function detailMaj(id) {
   const e = majSuivi.get(id);
   if (!e) return;
-  const m = modal({ title: `Mise à jour de ${e.nom}`, sub: e.sub, body: html`<div class="term" id="majSteps"></div>`, actions: [{ label: 'Fermer' }], onClose: () => { e.ouvert = null; } });
+  const m = modal({ title: `Mise à jour ${id === 'hub' ? 'du' : 'de'} ${e.nom}`, sub: e.sub, body: html`<div class="term" id="majSteps"></div>`, actions: [{ label: 'Fermer' }], onClose: () => { e.ouvert = null; } });
   const box = $('#majSteps', m.el);
   e.ouvert = () => { poser(box, e.lignes.length ? etapes(e.lignes) : [html`<div>Démarrage…</div>`]); box.scrollTop = box.scrollHeight; };
   e.ouvert();
@@ -835,7 +909,7 @@ function detailMaj(id) {
 // Le bouton d'un service : démarre la mise à jour, ou ouvre le détail si elle est déjà en route.
 function actionMaj(id) {
   if (majSuivi.has(id)) return detailMaj(id);
-  mettreAJour(id).catch(fail);
+  (id === 'hub' ? lancerMajHub() : mettreAJour(id)).catch(fail);
 }
 async function mettreAJour(id) {
   if (majSuivi.has(id)) return;
@@ -2124,7 +2198,11 @@ async function viewSettings(el, t) {
   const roleLbl = { config: 'assistant', workflows: 'workflows', embeddings: 'embeddings' };
   const AUTONOMIES = [['conseil', 'Conseil', 'L’assistant propose, tu fais toi-même.'], ['validation', 'Validation (recommandé)', 'Chaque plan attend ton clic.'], ['autonome', 'Autonome', 'Il fait seul ce qui se défait : créer, corriger, activer, tester, t’écrire sur tes canaux. Supprimer, installer, régler un service, et tout workflow qui envoie des données ailleurs attendent ton accord.']];
   poser(el, headrow('Réglages', 'Exposition, IA, assistant et variables partagées.'), html`
-  <div id="settingsUpdates" hidden></div>
+  ${session.role === 'admin' ? html`<div class="card" id="carteMaj">
+    <div class="sec"><span class="itile key">${I('refresh')}</span><div class="grow"><h2>Mise à jour</h2><p id="majResume"></p></div>
+      <button type="button" class="btn sm" id="majVerifier">Vérifier</button></div>
+    <div id="majLignes"></div>
+  </div>` : ''}
   <div class="card">
     <div class="sec"><span class="itile key">${I('globe')}</span><div class="grow"><h2>Exposition des services</h2>
       <p>Comment on atteint un service depuis l’extérieur de la machine. Seuls les ports destinés aux humains sont concernés : une base de données reste sur la boucle locale quoi qu’on règle.</p></div></div>
@@ -2201,6 +2279,12 @@ async function viewSettings(el, t) {
     <div class="addrow"><div class="fl"><label for="vKey">Nom</label><input class="field mono" id="vKey" placeholder="DOMAINE"></div><div class="fl"><label for="vVal">Valeur</label><input class="field" id="vVal"></div><label class="check"><input type="checkbox" id="vSec"> secrète</label><button class="btn solid" id="addVar">Ajouter</button></div>
   </div>`);
   drawUpdates();
+  if ($('#majVerifier', el)) $('#majVerifier', el).onclick = e => pulse(e.currentTarget, async () => {
+    const [m] = await Promise.all([POST('/api/hub/maj/verifier', {}), POST('/api/catalog/refresh', {}).catch(() => {})]);
+    await annoncerMisesAJour();
+    recevoirMajHub(m);
+    if (m.erreur) throw new Error('La recherche de nouvelle version a échoué');
+  }).catch(fail);
   $('#expoSave', el).onclick = e => pulse(e.currentTarget, async () => {
     const r = await PUT('/api/exposition', { global: $('#expoMode', el).value, machine: $('#expoMachine', el).value.trim() });
     $('#expoRes', el).textContent = r.aRedeployer.length

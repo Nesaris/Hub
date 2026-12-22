@@ -640,3 +640,13 @@ Orders about several workflows at once list every workflow in the plan. “Turn 
 An answer may say which page to open. The interface only follows a known page name and looks for the item by its text, never by a selector received from the server's answer.
 
 Triggers, waits and approvals now survive a restart from the database; the queue of waiting events is bounded, and what is dropped beyond the limit is written in the journal. No route, permission or outbound call is added; the content security policy is unchanged.
+
+## 0.40.0 · The Hub updates itself
+
+Three routes, for administrators only: read the state, look for a new version (rate-limited) and update, which also asks for a fresh identity check. The assistant is refused the last one: replacing the Hub stays a person's decision. The version is never chosen by the caller: it is the highest `vX.Y.Z` tag of the repository set on the machine (`HUB_DEPOT`), read over the existing outbound guard, and it must be higher than the one running. The downloaded archive must announce the same version as its tag.
+
+The archive is trusted because of where it comes from (GitHub over TLS); its signature is not checked. Whoever can push a tag to that repository can therefore change what an administrator installs next, as is already the case for the services.
+
+The image is built through the socket proxy that already builds the services; no permission is added to it. The replacement is done by a one-minute container running the Hub image already in place, read-only, with no capability, no volume and no network other than the proxy's. It recreates the Hub's container with the same settings and restores the previous one if the new version is not healthy within four minutes. Every start, success and failure is written to the audit log.
+
+Outbound calls added: `api.github.com` and `raw.githubusercontent.com`, 45 seconds after start and then every six hours, without any identifier. Release notes are displayed as text. The content security policy is unchanged.

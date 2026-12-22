@@ -4,6 +4,7 @@ import dns from 'node:dns';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
+import { MajHub } from './maj-hub.js';
 import { fileURLToPath } from 'node:url';
 import { config, SPEC_HUB, REGLAGES_HUB, lireConfigHub } from './config.js';
 import { openDb } from './db/index.js';
@@ -184,7 +185,8 @@ export async function buildHub({ dbFile = path.join(config.dataDir, 'hub.db'), d
   // Les alertes du Hub sur Telegram ; un bouton reçu pendant une écoute de l'assistant leur revient.
   const alertes = new Alertes({ db, bus, audit, services, ai, agent });
   agent.surRappel = cq => (String(cq?.data || '').startsWith('ia:') ? hub.bots.rappel(cq) : alertes.rappel(cq));
-  const hub = { db, bus, vault, audit, socle, jetons, registry, adaptation, destinations, services, runtime, store, capabilities, ai, engine, triggers, probes, mesures, agent, accounts, connexions, secrets, memoire, logos, voix, cerveau, journal, alertes, liens };
+  const majHub = new MajHub({ db, bus, audit, config });
+  const hub = { majHub, db, bus, vault, audit, socle, jetons, registry, adaptation, destinations, services, runtime, store, capabilities, ai, engine, triggers, probes, mesures, agent, accounts, connexions, secrets, memoire, logos, voix, cerveau, journal, alertes, liens };
   const router = new Router();
   registerRoutes(router, hub);
   hub.router = router;
@@ -236,6 +238,7 @@ export async function buildHub({ dbFile = path.join(config.dataDir, 'hub.db'), d
     every(300e3, () => cerveau.publier());
     // Pannes, retours, mises à jour et workflows en échec : racontés à SYNAPSE.
     timers.push(journal.demarrer());
+    timers.push(majHub.demarrer());
     alertes.demarrer();
     bots.demarrer();
     const signaler = domaine => e => log.warn(domaine, e.message);

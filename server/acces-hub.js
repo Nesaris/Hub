@@ -17,6 +17,7 @@ const SURES = new Set(['GET', 'HEAD']);
 /* Jamais par l'assistant, même validé par un clic : la raison est dite telle quelle. */
 const INTERDITS = [
   [/^\w+ \/api\/accounts\b/, 'Les comptes des services (identifiants, mots de passe, liens de réinitialisation, double facteur) restent entre tes mains : Comptes services.'],
+  [/^POST \/api\/hub\/maj$/, 'Mettre le Hub à jour le redémarre, et moi avec : c’est ton geste, dans Réglages → Mise à jour.'],
   [/^POST \/api\/secrets\/telegram\//, 'Relier un bot Telegram se fait à la main, dans Clés & API : c’est toi qui envoies le code au bot.'],
   [/^(POST|PUT|PATCH|DELETE) \/api\/secrets(\/(?!test$)[^/]+)?$/, 'Une clé ou un jeton se colle à la main dans Clés & API : je n’en vois ni n’en écris jamais la valeur.'],
   [/^\w+ \/api\/ai\/outils\/\w+\/connexion/, 'Connecter un compte Claude Code ou Codex est un geste de l’utilisateur, page IA : il ouvre le lien et colle le code lui-même.'],
@@ -40,6 +41,7 @@ const CHAMP_SENSIBLE = /^(password|passe|motdepasse|mot_de_passe|mdp|apikey|api_
 
 /* Ce que fait chaque route qui écrit, en mots : l'étiquette du plan et le catalogue du modèle. */
 export const LIBELLES = {
+  'POST /api/hub/maj/verifier': 'Chercher une nouvelle version du Hub',
   'POST /api/catalog/refresh': 'Actualiser le catalogue des extensions',
   'POST /api/catalog/:id/test-remote': 'Tester l’adresse d’un service distant',
   'PUT /api/exposition': 'Exposition des services (boucle locale, adresse et port…)',

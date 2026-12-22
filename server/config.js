@@ -56,6 +56,10 @@ export const SPEC_HUB = {
   // Certificat servi par le Hub lui-même (hub.crt, hub.key), et le nom qu'il porte.
   tlsDir: { env: 'HUB_TLS_DIR', type: 'chaine', defaut: '' },
   tlsNom: { env: 'HUB_TLS_NOM', type: 'chaine', motif: /^(?=.{1,253}$)[a-z0-9-]+(\.[a-z0-9-]+)+$/i, defaut: '' },
+  // Mise à jour du Hub depuis son interface (server/maj-hub.js) : le dépôt dont
+  // il lit les versions publiées (tags vX.Y.Z), et le nom de son conteneur.
+  depotHub: { env: 'HUB_DEPOT', type: 'chaine', motif: /^[\w.-]{1,39}\/[\w.-]{1,100}$/, defaut: 'Nesaris/Hub' },
+  conteneurHub: { env: 'HUB_CONTENEUR', type: 'chaine', motif: /^[\w][\w.-]{0,63}$/, defaut: 'hub' },
   // L'adresse IPv4 de la machine sur le réseau (celle du certificat) : un
   // service qui en a besoin (Relay, son résolveur) la reçoit sans la demander.
   tlsIp: { env: 'HUB_TLS_IP', type: 'chaine', motif: /^(\d{1,3}\.){3}\d{1,3}$/, defaut: '' },

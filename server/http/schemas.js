@@ -52,6 +52,8 @@ export const SCHEMAS = {
   'POST /api/instances/:id/manifest': { corps: VIDE },
   'POST /api/instances/:id/autos': { corps: VIDE },
   'POST /api/instances/:id/update': { corps: VIDE },
+  'POST /api/hub/maj': { corps: VIDE },
+  'POST /api/hub/maj/verifier': { corps: VIDE },
   'POST /api/instances/:id/redeploy': { corps: VIDE },
   'POST /api/instances/:id/cles': { corps: { reglage: REQ(TXT(64, { motif: /^[A-Z][A-Z0-9_]*$/ })), cle: REQ(TXT(128, { motif: /^[A-Za-z0-9_]+$/ })) } },
   'DELETE /api/instances/:id/cles/:reglage': { corps: VIDE },

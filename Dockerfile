@@ -22,24 +22,6 @@ COPY outils/mesure-hote.sh /opt/mesure-hote.sh
 USER hub
 ENTRYPOINT ["sh", "/opt/mesure-hote.sh"]
 
-# Outils d'abonnement (conteneur hub-outils-ia) : Claude Code et Codex,
-# lancés par le pont (outils-ia/pont.mjs) avec le compte connecté une fois
-# dans le conteneur. Les versions suivent npm : ces outils changent souvent.
-FROM ${NODE_IMAGE} AS outils-ia
-RUN apk add --no-cache git ripgrep util-linux-misc \
- && npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code @openai/codex \
- && claude --version && codex --version \
- && npm cache clean --force \
- && addgroup -S -g 1002 outil && adduser -S -G outil -u 1002 -h /home/outil outil \
- && mkdir -p /home/outil && chown outil:outil /home/outil
-COPY --chown=outil:outil outils-ia/pont.mjs /opt/pont.mjs
-ENV HOME=/home/outil PONT_PORT=7110
-USER outil
-WORKDIR /home/outil
-VOLUME ["/home/outil"]
-EXPOSE 7110
-CMD ["node", "/opt/pont.mjs"]
-
 # Plugin compose construit ici : celui d'Alpine (et la dernière version publiée)
 # embarque klauspost/compress 1.20.0 (GO-2026-6865, haute) et otel 1.46.0.
 # Même source, épinglée par son commit, dépendances corrigées, Go à jour.
@@ -91,3 +73,24 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:8100/api/status').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["node", "--disable-warning=ExperimentalWarning", "server/entree.js"]
+
+# Outils d'abonnement (conteneur hub-outils-ia) : Claude Code et Codex,
+# lancés par le pont (outils-ia/pont.mjs) avec le compte connecté une fois
+# dans le conteneur. Les versions suivent npm : ces outils changent souvent.
+# Après l'étape du Hub : le constructeur classique (mise à jour depuis
+# l'interface, server/maj-hub.js) construit toutes les étapes qui précèdent
+# sa cible, et le Hub n'a pas besoin de celle-ci.
+FROM ${NODE_IMAGE} AS outils-ia
+RUN apk add --no-cache git ripgrep util-linux-misc \
+ && npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code @openai/codex \
+ && claude --version && codex --version \
+ && npm cache clean --force \
+ && addgroup -S -g 1002 outil && adduser -S -G outil -u 1002 -h /home/outil outil \
+ && mkdir -p /home/outil && chown outil:outil /home/outil
+COPY --chown=outil:outil outils-ia/pont.mjs /opt/pont.mjs
+ENV HOME=/home/outil PONT_PORT=7110
+USER outil
+WORKDIR /home/outil
+VOLUME ["/home/outil"]
+EXPOSE 7110
+CMD ["node", "/opt/pont.mjs"]
