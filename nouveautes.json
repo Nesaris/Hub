@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.40.1",
+    "date": "2026-12-22",
+    "points": [
+      "The containers around the Hub (AI tools, certificate renewal) no longer carry npm or outdated system packages: the flaws known in them are gone.",
+      "The log of the Docker proxy no longer grows without limit: it keeps the last 50 MB.",
+      "Updating from Settings replaces the Hub itself only. To renew the other containers, run `docker compose up -d --build` once in the Hub's folder."
+    ]
+  },
+  {
     "version": "0.40.0",
     "date": "2026-12-22",
     "points": [

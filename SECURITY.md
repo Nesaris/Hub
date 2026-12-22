@@ -652,3 +652,15 @@ The image is built through the socket proxy that already builds the services; no
 Outbound calls added: `api.github.com` and `raw.githubusercontent.com`, 45 seconds after start and then every six hours, without any identifier. Release notes are displayed as text. The content security policy is unchanged.
 
 The base image moves from Node.js 24.22.3 to 24.24.0, and the Docker Compose plugin is now compiled with Go 1.27.5 (was 1.26.11) and golang.org/x/net 0.64.0 (was 0.60.0). Both images stay pinned by the digest of their multi-architecture index. The previous versions carry flaws that have a fix: GO-2026-7037, 7039, 7049, 7051 and 7052 for Go, and the high-severity ones of Node.js 24.22.3.
+
+## 0.40.1 · Side containers without npm, and the image scan back on the Hub
+
+The image scan of the CI builds the Dockerfile without naming a stage, so it gets the last one. 0.40.0 had moved the AI tools (Claude Code, Codex) after the Hub: the scan was judging them instead of the Hub, and failed. The Hub is the default stage again, and a test checks it.
+
+What the scan had found was real, in a container it had never looked at: npm and its own dependencies (`tar`, high severity) left in the AI tools and certificate containers, and system packages that were not updated (`busybox`, high severity). The images now start from one updated base without npm, npx, corepack or yarn. The AI tools need npm to be installed: it is removed in the same layer, and a test checks that no image keeps it.
+
+Checked with the scanner and threshold of the CI (grype, high severity, flaws that have a fix) and its database of the day: nothing left in any of the four images. The CI itself still scans the Hub's image only.
+
+The socket proxy writes one line for each request the Hub makes to Docker, and nothing limited that file: it now keeps the last 50 MB. The certificate container is limited as well, like the three others already were.
+
+Updating from Settings replaces the Hub's container only. The others are renewed with `docker compose up -d --build`.
