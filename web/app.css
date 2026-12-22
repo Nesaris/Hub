@@ -1362,7 +1362,10 @@ html:root[data-gamme="studio"]:is([data-disposition="haut"],[data-disposition="b
 html:root[data-gamme="studio"][data-disposition="haut"] nav.rail{margin:12px 12px 0 12px;height:auto;width:auto}
 html:root[data-gamme="studio"][data-disposition="bas"] nav.rail{margin:0 12px 12px 12px;height:auto;width:auto}
 html:root[data-gamme="studio"][data-disposition="droite"] nav.rail{margin:12px 12px 12px 0}
-.hub-guide{flex-wrap:wrap;gap:8px;padding:12px;background:var(--surface);border:1px solid var(--accent);border-radius:12px;margin-bottom:12px}
+/* Stays in sight when the cursor goes down the page: the next view and the way out are on it. */
+.hub-guide{position:sticky;top:-10px;z-index:6;flex-wrap:wrap;gap:8px;padding:12px;background:var(--surface);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid var(--accent);border-radius:12px;margin-bottom:12px}
+.stage:has(>.hub-guide){scroll-padding-top:112px}
+@media (max-width:760px){.hub-guide{top:-14px}}
 .hub-pointer{position:fixed;left:0;top:0;z-index:91;pointer-events:none;display:flex;align-items:flex-start;will-change:transform}
 .hub-pointer svg{width:20px;height:20px;flex:none;fill:var(--accent);stroke:var(--paper);stroke-width:1.3;stroke-linejoin:round;filter:drop-shadow(0 1px 2px rgb(0 0 0/.3))}
 .hub-pointer b{margin:15px 0 0 -5px;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--ink);color:var(--paper);font-size:10.5px;font-weight:700;line-height:1;letter-spacing:.03em;padding:4px 7px;border-radius:3px 9px 9px 9px;box-shadow:var(--lift)}

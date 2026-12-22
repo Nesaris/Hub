@@ -299,8 +299,8 @@ export async function travel(el, signal, { click = false, label = '', scroll = t
 export async function indicate(el, signal) {
   if (!el) return false;
   // At the edge of the screen its row would be cut, or lie under a bar that stays in place.
-  const { top, bottom } = el.getBoundingClientRect();
-  if (top < 90 || bottom > innerHeight - 90) el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+  const { top, bottom } = el.getBoundingClientRect(), bar = document.querySelector('.hub-guide')?.getBoundingClientRect().bottom || 0;
+  if (top < Math.max(90, bar + 8) || bottom > innerHeight - 90) el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
   if (!(await travel(el, signal))) return false;
   const pos = point(el);
   for (let i = 0; i < 11 && pos && !signal.aborted; i++) {
