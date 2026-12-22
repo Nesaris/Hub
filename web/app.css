@@ -1371,6 +1371,11 @@ html:root[data-gamme="studio"][data-disposition="droite"] nav.rail{margin:12px 1
 @media (prefers-reduced-motion:reduce){.hub-pointer.click::after{animation:none;opacity:0}}
 .hub-match{box-shadow:inset 3px 0 var(--accent)}
 .hub-match.hub-problem{box-shadow:inset 3px 0 var(--alarm,#bf3737)}
+/* A field, a button or a choice has no left edge to mark; a table row draws no shadow. */
+.hub-match:is(input,textarea,button){box-shadow:none;outline:2px solid var(--accent);outline-offset:2px}
+tr.hub-match>td:first-child{background:linear-gradient(var(--accent),var(--accent)) 0 0/3px 100% no-repeat}
+.graph .efface{opacity:.22}
+.graph .hub-match .plate{stroke:var(--accent);stroke-width:2}
 #aiForm #aiIn{min-width:0}
 
 /* ---------- mise à jour d'un service : le bouton porte la progression ---------- */

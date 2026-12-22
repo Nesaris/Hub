@@ -5,7 +5,7 @@ import { porte, pageSecurite, pageComptes, basculeTheme, appliquerTheme, icone, 
 import { courbe, jauge, calendrier } from '/socle/graphes.js';
 import { installerDisposition, controleDisposition, choisirDisposition, choixPersonnel, schemaDisposition, LIBELLES_DISPOSITION } from '/socle/disposition.js';
 import { I, P } from './icons.js';
-import { destinations, selectRows, indicate, travel } from './pilot.js';
+import { destinations, selectRows, searchWord, targets, norm, indicate, travel } from './pilot.js';
 import { graphs } from './workflow-preview.js';
 import { openDraft } from './draft.js';
 import { $, $$, html, poser, rendre, element, defileEncore, api, session, GET, POST, PUT, PATCH, DEL, toast, fail, pulse, modal, confirmBox, formulaire, champForm, readForm, bindDynamic, when, precision, sparkSvg, statusTag, originChip, ecouterApercu } from './lib.js';
@@ -1204,7 +1204,7 @@ async function viewWf(el, t) {
     });
     return n;
   };
-  if (!S.guide) dossiers.forEach(noeud);
+  if (!S.guide || S.guide.spot === 'dossier') dossiers.forEach(noeud);
   shown.forEach(w => noeud(w.dossier).wfs.push(w));
   const total = n => n.wfs.length + [...n.enfants.values()].reduce((s, e) => s + total(e), 0);
   const dessinerDossier = (n, niveau) => {
@@ -1343,6 +1343,7 @@ async function viewUsers(el, t) {
   const parId = new Map(instances.map(i => [i.id, i]));
   // L'adresse à laquelle ce navigateur ouvre le service : les liens d'invitation en partent.
   for (const sv of services) { const i = parId.get(sv.id); sv.adresse = i ? adresseService(i) : ''; }
+  const vus = selectRows(services, S.guide);
   const detail = sv => sv.gestion === 'hub'
     ? [sv.can.invitation ? 'invitation' : sv.can.create ? 'création' : '', sv.can.reset ? 'réinitialisation' : '', sv.can.remove ? 'suppression' : '', sv.can.mfa ? 'A2F' : ''].filter(Boolean).join(' · ') || 'gérés ici'
     : sv.gestion === 'mise-a-jour' ? `mets-le à jour (${sv.version}) pour gérer ses comptes ici` : 'pas de comptes';
@@ -1351,12 +1352,12 @@ async function viewUsers(el, t) {
     return sv.gestion === 'mise-a-jour' ? html`<span class="chip cache-s">mise à jour</span>` : '';
   };
   poser(el, headrow('Comptes des services', 'Les comptes de chaque service, gérés ici. Chaque service demande de confirmer ton identité à l’entrée.'),
-    services.length ? html`<div class="card">${services.map(sv => html`<div class=${sv.gestion === 'hub' ? 'flowrow svc' : 'flowrow svc fixe'} data-svc=${sv.gestion === 'hub' ? sv.id : null} tabindex=${sv.gestion === 'hub' ? '0' : null} role=${sv.gestion === 'hub' ? 'button' : null}>
+    vus.length ? html`<div class="card">${vus.map(sv => html`<div class=${sv.gestion === 'hub' ? 'flowrow svc' : 'flowrow svc fixe'} data-svc=${sv.gestion === 'hub' ? sv.id : null} tabindex=${sv.gestion === 'hub' ? '0' : null} role=${sv.gestion === 'hub' ? 'button' : null}>
         ${tuileExt(sv.extId, sv.icon, sv.version || '', sv.status === 'online' ? 'key' : '')}
         <div class="svc-t"><strong>${sv.name}</strong><div class="chain">${sv.ext} <span class="ar">·</span> ${detail(sv)}</div></div>
         <div class="fin">${fin(sv)}<div class="svc-etat">${statusTag(sv.status)}</div></div>
       </div>`)}</div>`
-      : html`<div class="card list-empty">Aucun service installé ou connecté pour l’instant.</div>`);
+      : html`<div class="card list-empty">${services.length ? 'Aucun service ne correspond à la demande.' : 'Aucun service installé ou connecté pour l’instant.'}</div>`);
   $$('[data-svc]', el).forEach(rw => {
     const open = () => {
       const sv = services.find(x => x.id === rw.dataset.svc);
@@ -1637,8 +1638,9 @@ function passwordDialog(sv, uid, done) {
 
 // Sondes
 async function viewProbes(el, t) {
-  const list = await GET('/api/probes');
+  const toutes = await GET('/api/probes');
   if (!alive(t)) return;
+  const list = selectRows(toutes, S.guide);
   const fmt = (v, u) => (typeof v === 'number' ? (Math.abs(v) >= 1e6 && /octet|byte/i.test(u) ? (v / 1e9).toFixed(2) + ' Go' : `${Math.round(v * 100) / 100} ${u || ''}`) : String(v ?? '—'));
   const niveau = l => (l === 'crit' ? 'lvl-crit' : l === 'warn' ? 'lvl-warn' : '');
   poser(el, headrow('Sondes', 'Valeurs lues régulièrement sur tes services. Utilise-les comme déclencheur (« Seuil de sonde ») dans un workflow.'),
@@ -1651,7 +1653,7 @@ async function viewProbes(el, t) {
           : p.series.length ? html`<div class="series">${p.series.map(s => html`<div><span class=${niveau(s.level)}>●</span><span class="tronque">${Object.values(s.labels).join(' · ') || '—'}</span><b>${fmt(s.value, p.unit)}</b></div>`)}</div>`
           : html`<div class="pad help">Pas encore de mesure.</div>`}
       </div>`;
-    })}</div>` : html`<div class="card list-empty">Aucune sonde. Les sondes viennent des services ajoutés dans Extensions.</div>`);
+    })}</div>` : html`<div class="card list-empty">${toutes.length ? 'Aucune sonde ne correspond à la demande.' : 'Aucune sonde. Les sondes viennent des services ajoutés dans Extensions.'}</div>`);
   $$('[data-probe]', el).forEach(c => {
     const ouvrir = () => { const [i, p] = c.dataset.probe.split('|'); probeDialog(list.find(x => x.instanceId === i && x.id === p)); };
     c.onclick = ouvrir;
@@ -1702,6 +1704,9 @@ async function viewLiens(el, t) {
   const links = [];
   for (const w of wfs) for (let k = 1; k < w.instances.length; k++) links.push([w.instances[k - 1], w.instances[k], w]);
   const picto = c => { const s = I(pictoService(c.ext.icon)); s.setAttribute('x', 4); s.setAttribute('y', 4); return s; };
+  // Un service nommé dans la demande : ses traits restent, les autres s'effacent.
+  const vises = new Set((S.guide ? selectRows(inst, S.guide) : inst).map(c => c.id));
+  const efface = (...ids) => (ids.some(id => vises.has(id)) ? null : 'efface');
   poser(el, headrow('Liens', 'Chaque trait vient d’un workflow. Bleu : posé par le Hub. Noir : posé par l’IA ou par toi. Pointillé : coupé.', html`<button class="btn" data-nav="wf">Voir les workflows</button>`),
     html`<div class="card"><div class="planwrap graphe-cadre">${inst.length ? html`<svg class="graph" viewBox="0 0 ${W} ${H}" role="img" aria-label="Graphe des services">
       <defs><filter id="sh" x="-20%" y="-30%" width="140%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-opacity=".08"/></filter></defs>
@@ -1709,9 +1714,9 @@ async function viewLiens(el, t) {
         if (!pos[a] || !pos[b]) return null;
         const [x1, y1] = pos[a], [x2, y2] = pos[b]; const mx = (x1 + x2) / 2 + (y2 - y1) * 0.18, my = (y1 + y2) / 2 - (x2 - x1) * 0.18;
         const coupe = !(w.enabled || w.graph.nodes.every(n => n.type === 'core.link'));
-        return html`<path d="M${x1},${y1} Q${mx},${my} ${x2},${y2}" fill="none" stroke=${w.origin === 'Auto' ? 'var(--accent)' : 'var(--ink)'} stroke-width="1.5" stroke-dasharray=${coupe ? '2 5' : null} opacity=${coupe ? '.5' : null}><title>${w.name}</title></path>`;
+        return html`<path class=${efface(a, b)} d="M${x1},${y1} Q${mx},${my} ${x2},${y2}" fill="none" stroke=${w.origin === 'Auto' ? 'var(--accent)' : 'var(--ink)'} stroke-width="1.5" stroke-dasharray=${coupe ? '2 5' : null} opacity=${coupe ? '.5' : null}><title>${w.name}</title></path>`;
       })}
-      ${inst.map(c => { const [x, y] = pos[c.id]; return html`<g><rect class="plate" x=${x - 80} y=${y - 22} width="160" height="44" rx="11" filter="url(#sh)"/>
+      ${inst.map(c => { const [x, y] = pos[c.id]; return html`<g class=${links.some(([a, b]) => (a === c.id || b === c.id) && !efface(a, b)) ? null : efface(c.id)} data-lien=${c.id} data-nom=${c.name}><rect class="plate" x=${x - 80} y=${y - 22} width="160" height="44" rx="11" filter="url(#sh)"/>
         <g transform="translate(${x - 70},${y - 12})" style=${{ color: c.status === 'online' ? 'var(--accent)' : 'var(--alarm)' }}><rect width="24" height="24" rx="7" fill="var(--well)"/>${picto(c)}</g>
         <text class="glabel" x=${x - 38} y=${y - 1}>${c.name.slice(0, 16)}</text><text class="gsub" x=${x - 38} y=${y + 12}>${c.mode === 'remote' ? 'distant' : 'local'}</text></g>`; })}
     </svg>` : html`<div class="list-empty">Aucun service.</div>`}</div></div>`);
@@ -1759,7 +1764,7 @@ async function viewConnexions(el, t) {
     html`<div class="card"><header><h2>Routes</h2><span class="note ${c.caddy && !c.caddy.ok ? 'err' : ''}">${c.caddy ? (c.caddy.ok ? 'Caddy à jour' : 'Caddy en panne') : ''}</span></header>
       ${c.caddy && !c.caddy.ok ? html`<div class="pad"><div class="errbox">Aucun nom n’est servi : ${c.caddy.erreur}</div></div>` : ''}
       ${c.routes.length ? html`<div class="tw"><table><thead><tr><th>Nom</th><th class="cache-m">Cible</th><th class="cache-s">Mode</th><th class="cache-s">Posée par</th><th>État</th>${admin ? html`<th></th>` : ''}</tr></thead><tbody>
-      ${c.routes.map(r => html`<tr data-donnee><td class="principal"><div class="who-cell"><span class="itile ${r.actif && r.sante?.ok ? 'key' : ''}">${I(r.cf ? 'send' : 'globe')}</span><div class="tronque"><a class="lnk tronque" href=${urlRoute(r)} target="_blank" rel="noopener">${r.hote}</a><small class="tronque">${r.nom || ''}</small></div></div></td>
+      ${c.routes.map(r => html`<tr data-donnee data-ligne=${r.id} data-hote=${r.hote} data-service=${c.services.find(s => s.routes.includes(r.hote))?.id || null}><td class="principal"><div class="who-cell"><span class="itile ${r.actif && r.sante?.ok ? 'key' : ''}">${I(r.cf ? 'send' : 'globe')}</span><div class="tronque"><a class="lnk tronque" href=${urlRoute(r)} target="_blank" rel="noopener">${r.hote}</a><small class="tronque">${r.nom || ''}</small></div></div></td>
         <td class="mono cache-m"><span class="cible-route tronque" title=${r.cible}>${r.cible}</span></td><td class="cache-s">${r.cf ? 'tunnel' : MODE_COURT[r.mode]}</td><td class="cache-s">${proprio(r)}</td><td>${tagRoute(r, c.caddy)}</td>
         ${admin ? html`<td class="fin"><button class="btn sm flat" data-route=${r.id} aria-label=${`Actions pour ${r.hote}`}>${I('settings', 15)}</button></td>` : ''}</tr>`)}
       </tbody></table></div>` : html`<div class="list-empty">Aucune route pour l’instant.</div>`}
@@ -1990,15 +1995,17 @@ async function viewJournal(el, t) {
   /* Une ligne par action : l'heure, qui, quoi — et le détail en une ligne
      lisible (« hote : proxlab… · mode : public »), déplié d'un clic. Les
      journées se séparent par un intertitre plutôt que de répéter la date. */
-  let filtre = '';
   const valeur = v => v == null ? '—' : typeof v === 'object' ? (Array.isArray(v) ? v.map(valeur).join(', ') : JSON.stringify(v)) : String(v);
   const paires = d => d && typeof d === 'object' && !Array.isArray(d) ? Object.entries(d).filter(([, v]) => v !== undefined && v !== '') : (d == null ? [] : [['valeur', d]]);
   const resume = d => paires(d).map(([k, v]) => `${k} : ${valeur(v)}`).join(' · ');
   const jour = ts => { const d = new Date(ts), a = new Date(); const j = x => x.toDateString(); if (j(d) === j(a)) return 'Aujourd’hui'; a.setDate(a.getDate() - 1); if (j(d) === j(a)) return 'Hier'; return d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }); };
   const heure = ts => new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const texte = r => `${r.actor} ${r.action} ${labelAction(r)} ${resume(r.detail)}`;
+  // Une action de plus redessine la page : ce qui est tapé reste. Ouverte par l'assistant, elle part du mot de la demande.
+  let filtre = $('#jQ', el)?.value ?? (S.guide ? searchWord(S.guide.q, rows.map(texte)) : '');
   const peindre = () => {
-    const f = filtre.trim().toLowerCase();
-    const vues = rows.filter(r => !f || `${r.actor} ${r.action} ${labelAction(r)} ${resume(r.detail)}`.toLowerCase().includes(f));
+    const f = norm(filtre), frappe = document.activeElement?.id === 'jQ' ? document.activeElement.selectionStart : null;
+    const vues = rows.filter(r => !f || norm(texte(r)).includes(f));
     const groupes = [];
     for (const r of vues) { const k = jour(r.ts); if (!groupes.length || groupes.at(-1).k !== k) groupes.push({ k, l: [] }); groupes.at(-1).l.push(r); }
     poser(el, headrow('Journal', html`Toutes les actions : les tiennes, celles du Hub et celles de l’IA. Chaîne d’intégrité : ${ver.ok ? html`<span class="ok-t">intacte (${ver.entries} entrées)</span>` : html`<span class="err">rompue à l’entrée ${ver.brokenAt}</span>`}.`,
@@ -2013,7 +2020,8 @@ async function viewJournal(el, t) {
         </details>`;
       })}`)}</div>` : html`<div class="card list-empty">${f ? 'Rien ne correspond.' : 'Journal vide.'}</div>`);
     const q = $('#jQ', el);
-    q.oninput = () => { filtre = q.value; const pos = q.selectionStart; peindre(); const n = $('#jQ', el); n.focus(); n.setSelectionRange(pos, pos); };
+    if (frappe !== null) { q.focus(); q.setSelectionRange(frappe, frappe); }
+    q.oninput = () => { filtre = q.value; peindre(); };
   };
   peindre();
   let pend;
@@ -2751,7 +2759,7 @@ async function guideAnswer(p, index = null) {
      editor, starting where a person would: the list, then « Nouveau workflow »
      or the workflow to change. */
   const made = graphs(p).some(s => s.tool === 'create_workflow');
-  const build = p.status === 'proposed' && graphs(p).length || p.status === 'done' && made ? routes.findIndex(r => r.page === 'wf') : -1;
+  const build = p.status === 'proposed' && graphs(p).length || p.status === 'done' && made ? routes.findIndex(r => r.page === 'wf' && !r.spot) : -1;
   const at = index ?? Math.max(build, 0), d = routes[at];
   if (!d || document.hidden || (S.page === 'editor' && (!S.editor || S.editor.isDirty())) || document.querySelector('dialog[open], [aria-modal="true"]')) return;
   // The proposal on screen, revised: only what changes is built again.
@@ -2766,6 +2774,7 @@ async function guideAnswer(p, index = null) {
     await travel(nav, signal, { click: true });
     if (signal.aborted || document.hidden) return;
     if (d.page === 'ext') { S.extTab = d.catalog ? 'catalog' : 'installed'; S.extCat = 'tout'; }
+    if (d.page === 'theme' && d.spot) ongletTheme = ['service', 'gammeDe', 'menuDe'].includes(d.spot) ? 'service' : 'global';
     // What it is about to create is not in the list yet: nothing to filter.
     const fresh = at === build && graphs(p)[0].tool === 'create_workflow';
     if (fresh) Object.assign(d, { refs: [], q: '' });
@@ -2778,11 +2787,10 @@ async function guideAnswer(p, index = null) {
       await travel(fresh ? $('#newWf', page) : rows[0], signal, { click: true });
       return signal.aborted ? null : openPlan(p, d, signal);
     }
-    const setting = d.page === 'secrets' ? '#secQ' : /smtp|courriel/.test(d.q) ? '#melHote' : /exposition/.test(d.q) ? '#expoMode' : /variable/.test(d.q) ? '#vKey' : /telegram/.test(d.q) || d.refs.includes('alertes') ? '#alrCanal:not([hidden])' : '';
-    // Keys & API: the account that lacks something, or the service to add.
-    const key = d.page === 'secrets' && $$('[data-edit], [data-svc]', page).find(x => d.refs.includes(x.dataset.edit || x.dataset.svc));
-    if (key) key.classList.add('hub-match');
-    await indicate(rows[0] || key || (setting && $(setting, page)) || $('h1', page), signal);
+    // A list the page has filtered says it all; elsewhere, the row or the field meant.
+    const { marks, stops } = targets(d, page);
+    if (!rows.length || d.spot) marks.forEach(el => el.classList.add('hub-match'));
+    for (const el of d.spot ? stops : [rows[0], ...stops]) if (signal.aborted || await indicate(el, signal)) break;
   });
 }
 async function openPlan(p, d, signal) {
@@ -2793,9 +2801,10 @@ async function openPlan(p, d, signal) {
 }
 /* Above a page the assistant opened: what it kept there, and the way out. */
 function guideBar(p, d, page, title, onNext) {
-  const rows = $$('[data-inst], [data-open], .card.ext', page);
+  const LISTS = '[data-inst], [data-open], .card.ext, [data-probe], .flowrow.svc';
+  const rows = $$(LISTS, page);
   const bar = element(html`<div class="row hub-guide"><b>Assistant · ${title}</b>
-    ${['ext','wf'].includes(d.page) ? html`<span data-total>${rows.length} résultat(s)</span>` : ''}
+    ${['ext', 'wf', 'probes', 'users'].includes(d.page) && !d.spot ? html`<span data-total>${rows.length} résultat(s)</span>` : ''}
     ${d.page === 'ext' && rows.length === 1 && rows[0].dataset.inst ? html`<button class="btn sm" data-detail>Fiche du service</button>` : ''}
     ${onNext ? html`<button class="btn sm" data-next>Vue suivante</button>` : ''}
     <button class="btn sm" data-back>${p.status === 'proposed' ? 'Examiner le plan' : 'Réponse'}</button>
@@ -2813,7 +2822,7 @@ function guideBar(p, d, page, title, onNext) {
   };
   if ($('[data-total]', bar)) {
     const update = () => {
-      const current = $$('[data-inst], [data-open], .card.ext', page);
+      const current = $$(LISTS, page);
       $('[data-total]', bar).textContent = current.length + ' résultat(s)';
       if (detail) detail.hidden = current.length !== 1 || current[0].dataset.inst !== rows[0].dataset.inst;
       for (const row of current) {
