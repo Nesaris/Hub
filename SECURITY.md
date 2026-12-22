@@ -652,3 +652,10 @@ The image is built through the socket proxy that already builds the services; no
 Outbound calls added: `api.github.com` and `raw.githubusercontent.com`, 45 seconds after start and then every six hours, without any identifier. Release notes are displayed as text. The content security policy is unchanged.
 
 The base image moves from Node.js 24.22.3 to 24.24.0, and the Docker Compose plugin is now compiled with Go 1.27.5 (was 1.26.11) and golang.org/x/net 0.64.0 (was 0.60.0). Both images stay pinned by the digest of their multi-architecture index. The previous versions carry flaws that have a fix: GO-2026-7037, 7039, 7049, 7051 and 7052 for Go, and the high-severity ones of Node.js 24.22.3.
+
+## Suivi du 2026-12-22 (0.40.1) : correctif de sécurité
+
+Aucun contrôle ne change de statut ; aucun changement de comportement du service.
+
+- npm retiré de l’image (tar 7.5.22)
+- failles corrigées : CVE-2026-140238 (7.2), CVE-2026-140245 (7.2), CVE-2026-140250 (7.2), CVE-2026-140249 (7.2), CVE-2026-140247 (7.2), CVE-2026-140246 (7.2), CVE-2026-140248 (7.2), CVE-2026-140244 (7.2), CVE-2026-140235 (7.2), CVE-2026-140236 (7.2), CVE-2026-140239 (7.2), CVE-2026-140242 (7.1), CVE-2026-140240 (7.1), CVE-2026-140241 (7.1), CVE-2026-140118 (7.1), CVE-2026-140119 (7.1), CVE-2026-140230 (7.1), CVE-2026-140229 (7.1), CVE-2026-140234 (7.1), CVE-2026-140252 (7.1), CVE-2026-140231 (7.1), CVE-2026-140251 (7.1), CVE-2026-140237 (6.9).

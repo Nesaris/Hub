@@ -87,7 +87,8 @@ RUN apk add --no-cache git ripgrep util-linux-misc \
  && claude --version && codex --version \
  && npm cache clean --force \
  && addgroup -S -g 1002 outil && adduser -S -G outil -u 1002 -h /home/outil outil \
- && mkdir -p /home/outil && chown outil:outil /home/outil
+ && mkdir -p /home/outil && chown outil:outil /home/outil \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY --chown=outil:outil outils-ia/pont.mjs /opt/pont.mjs
 ENV HOME=/home/outil PONT_PORT=7110
 USER outil
