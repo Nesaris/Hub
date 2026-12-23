@@ -274,6 +274,8 @@ nav.rail::-webkit-scrollbar{display:none}
   .bandeau-etat:not(.dans-page){padding-left:14px}
   .bandeau-etat:not(.dans-page) .be-texte{white-space:normal}
   .bandeau-etat:not(.dans-page) i{display:none}
+  /* with the update button beside it, the number gives way: Settings has it */
+  .bandeau-etat:not(.dans-page) .be-texte:has(~.be-btn)>b+span{display:none}
   .bandeau-etat:not(.dans-page) .be-texte>*{display:inline-block;position:relative;margin-right:15px}
   /* the dot sits in the gap before each part: at the start of a line it falls outside and is clipped */
   .bandeau-etat:not(.dans-page) .be-texte :is(b,span)+span::before{position:absolute;left:-10px;margin:0}

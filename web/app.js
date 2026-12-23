@@ -242,22 +242,28 @@ const hubAMettreAJour = () => ((majHub?.disponible || majSuivi.has('hub')) && ma
 /* Les failles connues (server/failles.js) : celles du Hub, et celles de chaque service par identifiant. */
 let failles = { url: '', hub: [], services: {} };
 const flawLabels = {
-  en: [['Security flaw', ' in this version of the Hub'], 'Our teams are working on it', 'Fixed in the available update', ['critical', 'high', 'medium', 'low'], 'Later'],
-  fr: [['Faille de sécurité', ' dans cette version du Hub'], 'Nos équipes travaillent dessus', 'Corrigée dans la mise à jour disponible', ['critique', 'haute', 'moyenne', 'faible'], 'Plus tard'],
-  es: [['Fallo de seguridad', ' en esta versión del Hub'], 'Nuestros equipos están trabajando en ello', 'Corregido en la actualización disponible', ['crítico', 'alto', 'medio', 'bajo'], 'Más tarde'],
-  de: [['Sicherheitslücke', ' in dieser Version des Hubs'], 'Unsere Teams arbeiten daran', 'Im verfügbaren Update behoben', ['kritisch', 'hoch', 'mittel', 'niedrig'], 'Später'],
-  pt: [['Falha de segurança', ' nesta versão do Hub'], 'As nossas equipas estão a trabalhar nisso', 'Corrigida na atualização disponível', ['crítica', 'alta', 'média', 'baixa'], 'Mais tarde'],
-  it: [['Falla di sicurezza', ' in questa versione dell’Hub'], 'I nostri team ci stanno lavorando', 'Corretta nell’aggiornamento disponibile', ['critica', 'alta', 'media', 'bassa'], 'Più tardi'],
+  en: [['Security flaw', ' in this version of the Hub'], 'Our teams are working on it', 'Update available', ['critical', 'high', 'medium', 'low'], 'Later', 'Update', (n, m) => `fixes ${n} of ${m}`],
+  fr: [['Faille de sécurité', ' dans cette version du Hub'], 'Nos équipes travaillent dessus', 'Mise à jour disponible', ['critique', 'haute', 'moyenne', 'faible'], 'Plus tard', 'Mettre à jour', (n, m) => `en corrige ${n} sur ${m}`],
+  es: [['Fallo de seguridad', ' en esta versión del Hub'], 'Nuestros equipos están trabajando en ello', 'Actualización disponible', ['crítico', 'alto', 'medio', 'bajo'], 'Más tarde', 'Actualizar', (n, m) => `corrige ${n} de ${m}`],
+  de: [['Sicherheitslücke', ' in dieser Version des Hubs'], 'Unsere Teams arbeiten daran', 'Update verfügbar', ['kritisch', 'hoch', 'mittel', 'niedrig'], 'Später', 'Aktualisieren', (n, m) => `behebt ${n} von ${m}`],
+  pt: [['Falha de segurança', ' nesta versão do Hub'], 'As nossas equipas estão a trabalhar nisso', 'Atualização disponível', ['crítica', 'alta', 'média', 'baixa'], 'Mais tarde', 'Atualizar', (n, m) => `corrige ${n} de ${m}`],
+  it: [['Falla di sicurezza', ' in questa versione dell’Hub'], 'I nostri team ci stanno lavorando', 'Aggiornamento disponibile', ['critica', 'alta', 'media', 'bassa'], 'Più tardi', 'Aggiorna', (n, m) => `ne corregge ${n} su ${m}`],
 };
 const GRAVITES = ['critical', 'high', 'medium', 'low'];
 /* Une faille se lit pareil partout : « CVE-… (haute 7.5) », et la couleur dit la gravité (data-gravite). */
 const nomFaille = (a, mots = flawLabels.fr[3]) => html`${a.id}<i> (${mots[GRAVITES.indexOf(a.severity)]}${a.score === null ? '' : ` ${a.score}`})</i>`;
-const suiviFailles = (l, mots = flawLabels.fr) => (l.every(a => a.fixed) ? mots[2] : mots[1]);
+/* Où en est la correction : dans la mise à jour proposée (et combien elle en
+   corrige, si ce n'est pas tout), ou encore en cours chez nous. */
+function suiviFailles(l, mots = flawLabels.fr, maj = mots[2]) {
+  const n = l.filter(a => a.fixed).length;
+  return !n ? mots[1] : n === l.length ? maj : `${maj}, ${mots[6](n, l.length)}`;
+}
 /* Un seul bandeau par service : ses failles (la plus grave en tête, le serveur
-   les trie), puis sa mise à jour et son bouton. */
+   les trie), puis sa mise à jour et son bouton. Quand la mise à jour les
+   corrige, elle remplace « nos équipes travaillent dessus ». */
 function bandeauService(l, maj = '', bouton = '') {
   return html`<div class="bandeau-etat dans-page" data-gravite=${l[0]?.severity || ''}>
-    <div class="be-texte">${l.length ? html`<b>${l.length > 1 ? `${l.length} failles de sécurité` : 'Faille de sécurité'} dans cette version</b>${l.map(a => html`<span>${nomFaille(a)}</span>`)}<span>${suiviFailles(l)}</span>` : ''}${maj ? l.length ? html`<span>${maj}</span>` : html`<b>${maj}</b>` : ''}</div>${bouton}</div>`;
+    <div class="be-texte">${l.length ? html`<b>${l.length > 1 ? `${l.length} failles de sécurité` : 'Faille de sécurité'} dans cette version</b>${l.map(a => html`<span>${nomFaille(a)}</span>`)}<span>${suiviFailles(l, flawLabels.fr, maj || undefined)}</span>` : ''}${maj && !l.some(a => a.fixed) ? l.length ? html`<span>${maj}</span>` : html`<b>${maj}</b>` : ''}</div>${bouton}</div>`;
 }
 async function lireFailles() {
   failles = await GET('/api/failles');
@@ -274,8 +280,9 @@ function postpone(key, version) {
   postponed.set(key, version);
   try { localStorage.setItem(key, version); } catch { /* memory only */ }
 }
-/* Le bandeau en haut du Hub ne parle que de ses failles. Sa mise à jour se lit
-   dans Réglages, celles des services dans Extensions. */
+/* Le bandeau en haut du Hub ne parle que de ses failles, et propose sa mise à
+   jour quand elle les corrige. Les autres mises à jour se lisent dans Réglages
+   (le Hub) et Extensions (les services). */
 function drawHubFlaws() {
   const bar = $('#hubFlaws');
   if (!bar || session.role !== 'admin') return;
@@ -285,9 +292,12 @@ function drawHubFlaws() {
   bar.hidden = !flaws.length || S.page === 'settings' || isPostponed(flawKey(), flawVersion(flaws));
   if (bar.hidden) return;
   bar.dataset.gravite = flaws[0].severity;
+  const corrige = flaws.some(a => a.fixed) && hubAMettreAJour().length;
   poser(bar, html`<div class="be-texte"><b>${words[0][0]}<i>${words[0][1]}</i></b><span>${nomFaille(flaws[0], words[3])}${flaws.length > 1 ? ` +${flaws.length - 1}` : ''}</span><span>${suiviFailles(flaws, words)}</span></div>
+    ${corrige ? html`<button type="button" class="be-btn" data-maj="hub">${words[5]}</button>` : ''}
     <button type="button" class="be-fermer" id="laterFlaws" aria-label=${words[4]} title=${words[4]}>${I('x', 15)}</button>`);
   $('#laterFlaws', bar).onclick = () => { postpone(flawKey(), flawVersion(flaws)); drawHubFlaws(); };
+  if (corrige) { $('[data-maj]', bar).onclick = () => actionMaj('hub'); peindreMaj('hub', bar); }
 }
 function drawUpdates() {
   drawHubFlaws();
@@ -322,6 +332,8 @@ function peindreCarteMaj() {
   for (const id of majSuivi.keys()) peindreMaj(id, corps);
 }
 function recevoirMajHub(etat) {
+  // Une version qui vient de paraître peut corriger une faille déjà affichée.
+  if (majHub && etat.derniere !== majHub.derniere) lireFailles().catch(() => {});
   majHub = etat;
   const e = majSuivi.get('hub');
   if (e?.etat === 'cours' && etat.enCours) { e.lignes = etat.enCours.etapes; e.ouvert?.(); }
@@ -370,6 +382,8 @@ window.addEventListener('storage', e => { if (e.key?.startsWith('hub:later:')) d
 
 async function annoncerMisesAJour() {
   const inst = await GET('/api/instances');
+  // Une nouvelle version au catalogue peut corriger une faille déjà affichée.
+  if (session.role === 'admin') failles = await GET('/api/failles').catch(() => failles);
   counts.majs = inst.filter(i => i.miseAJour).length;
   peindreCompteExt(inst);
   // La page Extensions ouverte se repeint sur place : naviguer à nouveau la
@@ -1093,7 +1107,7 @@ async function instanceDialog(id) {
   modal({
     wide: true, title: i.name, sub: `${m.name} ${i.version} · ${i.mode === 'remote' ? 'distant' : 'installé ici'}${adresseService(i) ? ` · ${adresseService(i)}` : ''}`,
     body: html`
-      ${admin && (failles.services[i.id] || i.miseAJour) ? bandeauService(failles.services[i.id] || [], i.miseAJour ? (i.imageNeuve ? 'Nouvelle image construite sur la machine' : i.remplacePar ? `${i.ext.name} devient ${i.remplacePar.name} ${i.miseAJour}` : `Version ${i.miseAJour} disponible`) : '', i.miseAJour ? html`<button class="be-btn" id="majNow">Mettre à jour</button>` : '') : ''}
+      ${admin && (failles.services[i.id] || i.miseAJour) ? bandeauService(failles.services[i.id] || [], i.miseAJour ? (i.imageNeuve ? 'Nouvelle image construite sur la machine' : i.remplacePar ? `${i.ext.name} devient ${i.remplacePar.name} ${i.miseAJour}` : `Mise à jour ${i.miseAJour} disponible`) : '', i.miseAJour ? html`<button class="be-btn" id="majNow">Mettre à jour</button>` : '') : ''}
       ${admin && i.miseAJour ? html`<p class="mini be-note">${i.imageNeuve ? 'Même version, code plus récent : elle n’a pas encore remplacé celle qui tourne. ' : `En place : ${i.version}. `}${i.remplacePar && i.mode === 'compose' ? 'Même service sous son nouveau nom : réglages, données et adresses publiées suivent ; l’ancien volume reste intact, et tout revient comme avant si le nouveau ne démarre pas.' : i.mode === 'compose' ? 'Le Hub reprend le manifeste, retélécharge les images et relance la pile — les volumes et les données restent.' : 'Service distant : le Hub reprend le nouveau manifeste ; le service se met à jour sur sa machine.'}</p>` : ''}
       <div class="svc-tete"><div class="row">${statusTag(i.status)}<span class="mini">${precision(i)}</span></div><div class="svc-act"><button class="btn sm" id="check">${I('refresh', 13)}Vérifier</button>${admin ? html`<button class="btn sm" id="syncMan" title="Reprendre le manifeste publié dans le catalogue">${I('export', 13)}Manifeste</button>` : ''}${admin && i.mode === 'compose' ? html`<button class="btn sm" id="redeploy" title="Reprendre le manifeste, re-rendre le Compose et relancer la pile. Les volumes ne sont pas touchés.">${I('refresh', 13)}Redéployer</button><button class="btn sm" id="logs">${I('logs', 13)}Journaux</button>` : ''}${admin && m.install.remote?.supported ? html`<button class="btn sm" id="autreMachine" title="Le même service, sur une autre machine : une seconde instance, avec ses propres réglages.">${I('globe', 13)}Autre machine</button>` : ''}</div></div>
       ${i.mode === 'remote' ? html`<div class="fl"><label for="iUrl">Adresse</label><input class="field mono" id="iUrl" value=${i.url}></div>` : ''}
