@@ -5,7 +5,7 @@
     "points": [
       "When a security flaw is found in a service, or in the Hub, the version concerned says so to its administrators as soon as it is known: number, severity, and “our teams are working on it” until the fix is in an available update.",
       "The same flaws show in the list of installed services and at the top of each service's window.",
-      "One thin bar at the top of the Hub, for its own flaws only, red, orange or yellow by severity. As soon as an update fixes the flaw, the bar offers it, with its button. The other updates no longer have a bar: the Hub's are in Settings, those of the services in Extensions.",
+      "One thin bar at the top of the Hub, for its own flaws only, red, orange or yellow by severity. As soon as an update fixes the flaw, the bar offers it, with its button. The other updates no longer have a bar: the Hub's are in Settings, which no longer lists those of the services: they are in Extensions.",
       "Set where flaws come from in Settings → “Failles des services”: one https address, read every five minutes. Without an address, nothing changes.",
       "Services show the notice from their next version on: update them once."
     ]

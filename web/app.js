@@ -235,7 +235,6 @@ function choisirIa(apres = null) {
 // The link only opens the matching service. Installation still requires
 // an explicit click in the authenticated Hub, using its usual update route.
 const postponed = new Map();
-let availableUpdates = [];
 /* Le Hub lui-même (server/maj-hub.js) : même bouton que les services, l'identifiant « hub ». `majHub` est le dernier état reçu. */
 let majHub = null;
 const hubAMettreAJour = () => ((majHub?.disponible || majSuivi.has('hub')) && majHub.derniere ? [{ id: 'hub', name: 'Hub', miseAJour: majHub.derniere }] : []);
@@ -305,14 +304,14 @@ function drawUpdates() {
   if (n) poser(n, hubAMettreAJour().length ? html`<span class="maj-pastille" title="Nouvelle version du Hub">maj</span>` : '');
   peindreCarteMaj();
 }
-/* La carte « Mise à jour », la première de Réglages : le Hub d'abord, puis les
-   services en retard. Elle reste là quand tout est à jour, avec sa vérification. */
+/* La carte « Mise à jour », la première de Réglages : le Hub, et lui seul ; les
+   services se mettent à jour dans Extensions. Elle reste là quand il est à
+   jour, avec sa vérification. */
 function peindreCarteMaj() {
   const corps = $('#majLignes');
   if (!corps) return;
   const m = majHub, dispo = hubAMettreAJour().length > 0, suivi = majSuivi.get('hub');
-  const n = availableUpdates.length + (dispo ? 1 : 0);
-  $('#majResume').textContent = n ? `${n} mise${n > 1 ? 's' : ''} à jour disponible${n > 1 ? 's' : ''}.` : m && !m.erreur ? 'Tout est à jour.' : 'Le Hub et ses services.';
+  $('#majResume').textContent = dispo ? 'Une nouvelle version du Hub est disponible.' : m?.verifieLe && !m.erreur ? 'Le Hub est à jour.' : 'La version du Hub.';
   const r = m?.resultat;
   const etat = m ? [m.verifieLe ? `vérifié ${when(m.verifieLe)}` : 'pas encore vérifié', r?.ok && r.vers === m.version ? `installé ${when(r.date)}` : ''].filter(Boolean).join(' · ') : '';
   poser(corps, html`
@@ -324,10 +323,7 @@ function peindreCarteMaj() {
       ${r && !r.ok && dispo && !suivi ? html`<div class="errbox maj-large">La mise à jour vers ${r.vers} n’a pas abouti (${when(r.date)}) : ${r.message}. Le Hub tourne toujours en ${m.version}.</div>` : ''}
       ${dispo && m.notes.length ? html`<div class="maj-large maj-notes"><b>Nouveautés de la version ${m.derniere}</b><ul>${m.notes.map(x => html`<li>${x}</li>`)}</ul></div>` : ''}
       ${dispo ? html`<small class="maj-large">Quelques minutes, puis le Hub redémarre seul. Les services continuent de tourner ; si la nouvelle version ne démarre pas, l’actuelle revient.</small>` : ''}
-    </div>
-    ${availableUpdates.map(i => html`<div class="setrow">${tuileExt(i.extId, i.ext?.icon, i.miseAJour)}
-      <div class="grow"><b>${i.name}</b><small>${i.version} → ${[i.remplacePar?.name, i.imageNeuve ? 'nouvelle image' : i.miseAJour].filter(Boolean).join(' ')}</small></div>
-      <div class="r"><button type="button" class="btn sm" data-maj=${i.id}>${I('refresh', 14)}Mettre à jour</button></div></div>`)}`);
+    </div>`);
   $$('[data-maj]', corps).forEach(b => { b.onclick = () => actionMaj(b.dataset.maj); });
   for (const id of majSuivi.keys()) peindreMaj(id, corps);
 }
@@ -392,7 +388,6 @@ async function annoncerMisesAJour() {
   if (S.page === 'ext' && $('#page')) viewExt($('#page'), navToken).catch(() => {});
 }
 function peindreCompteExt(inst) {
-  availableUpdates = inst.filter(i => i.miseAJour && i.mode === 'compose' && (i.status !== 'installing' || majSuivi.has(i.id)));
   drawUpdates();
   const c = $('[data-cnt="ext"]'); if (!c) return;
   const maj = inst.filter(i => i.miseAJour).length;
@@ -2327,8 +2322,7 @@ async function viewSettings(el, t) {
   </div>`);
   drawUpdates();
   if ($('#majVerifier', el)) $('#majVerifier', el).onclick = e => pulse(e.currentTarget, async () => {
-    const [m] = await Promise.all([POST('/api/hub/maj/verifier', {}), POST('/api/catalog/refresh', {}).catch(() => {})]);
-    await annoncerMisesAJour();
+    const m = await POST('/api/hub/maj/verifier', {});
     recevoirMajHub(m);
     if (m.erreur) throw new Error('La recherche de nouvelle version a échoué');
   }).catch(fail);
