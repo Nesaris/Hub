@@ -1,5 +1,6 @@
 // The security flaws found in the services, and in the Hub itself: a feed read
-// from one address (Réglages → Failles des services). The Hub keeps the last
+// from one public address, the same for every Hub, which Réglages → Failles des
+// services can change or cut. The Hub keeps the last
 // valid answer, says which flaws concern the versions that run here, and
 // service-updates.js passes them to the services. A flaw without a fix is
 // announced too: that is the point of the feed.
@@ -14,6 +15,8 @@ import { sortir } from './sortie.js';
 import { compareVersions } from './services.js';
 import { HttpError, log } from './util/common.js';
 
+/** Where every Hub reads the flaws from, unless its administrator chose otherwise. */
+export const FLUX_PUBLIC = 'https://support.nesaris.cloud/v1/advisories.json';
 export const MOTIF_FLUX = /^https?:\/\/[^\s?#"'<>@]{3,300}$/;
 const ID = /^[A-Za-z0-9][A-Za-z0-9-]{2,39}$/;
 const SERVICE = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -46,12 +49,13 @@ export class Failles {
     this.enCours = null;
   }
 
-  lire() { return this.db.setting('failles', null) || {}; }
+  // Never set: the public feed. Set to nothing: cut, and it stays so.
+  lire() { return this.db.setting('failles', null) || { url: FLUX_PUBLIC }; }
   url() { return this.lire().url || ''; }
 
   vue() {
     const { url = '', liste = [], ignorees = 0, luLe = null, erreur = null } = this.lire();
-    return { url, nombre: liste.length, ignorees, luLe, erreur };
+    return { url, origine: FLUX_PUBLIC, nombre: liste.length, ignorees, luLe, erreur };
   }
 
   /** Set the address (empty: no feed, nothing announced any more), then read it. */
@@ -116,9 +120,10 @@ export class Failles {
     return this.pour(inst.ext_id, tourne, disponible || inst.version);
   }
 
-  demarrer() {
+  demarrer(hasard = Math.random) {
     const lire = () => this.relever().catch(e => log.warn('failles', e.message));
-    setTimeout(lire, 10000).unref();
+    // Every Hub reads the same address: the first reading comes at a random moment, so that they do not all call at once.
+    setTimeout(lire, 10000 + hasard() * 60000).unref();
     const t = setInterval(lire, CINQ_MINUTES);
     t.unref();
     return t;

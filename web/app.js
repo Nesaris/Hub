@@ -2283,9 +2283,9 @@ async function viewSettings(el, t) {
       <p>Le flux qui annonce les failles trouvées dans les services et dans le Hub. Dès qu’une faille touche une version installée ici, le service concerné l’affiche à ses administrateurs, correctif prêt ou non.</p></div></div>
     <div class="pad">
       <div class="fl"><label for="flxUrl">Adresse du flux</label>
-        <input class="field mono" id="flxUrl" type="url" value=${flx.url} placeholder="https://security.example.org/advisories.json" autocomplete="off" spellcheck="false">
-        <div class="help">Un fichier JSON en https://, relu toutes les cinq minutes. Vide : aucune annonce.</div></div>
-      <div class="row"><button class="btn solid sm" id="flxSave">Enregistrer</button><span class="mini" id="flxRes">${etatFlux(flx)}</span></div>
+        <input class="field mono" id="flxUrl" type="url" value=${flx.url} placeholder=${flx.origine} autocomplete="off" spellcheck="false">
+        <div class="help">Rempli d’office : rien à régler. Relu toutes les cinq minutes, sans rien envoyer sur cette installation. Vide : aucune annonce.</div></div>
+      <div class="row"><button class="btn solid sm" id="flxSave">Enregistrer</button><button class="btn sm" id="flxOrigine" hidden=${flx.url === flx.origine}>Adresse d’origine</button><span class="mini" id="flxRes">${etatFlux(flx)}</span></div>
     </div>
   </div>` : ''}
   ${cp ? html`<div class="card">
@@ -2377,8 +2377,10 @@ async function viewSettings(el, t) {
   if (flx) $('#flxSave', el).onclick = e => pulse(e.currentTarget, async () => {
     const r = await PUT('/api/failles', { url: $('#flxUrl', el).value.trim() });
     $('#flxRes', el).textContent = etatFlux(r);
+    $('#flxOrigine', el).hidden = r.url === r.origine;
     await lireFailles();
   }).catch(fail);
+  if (flx) $('#flxOrigine', el).onclick = () => { $('#flxUrl', el).value = flx.origine; $('#flxSave', el).focus(); };
   $('#versIA', el).onclick = () => navigate('ia');
   $('#addJeton', el).onclick = () => modal({
     title: 'Nouveau jeton d’accès', sub: 'Portée : poser des questions à l’assistant. Rien d’autre.',

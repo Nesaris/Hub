@@ -667,7 +667,7 @@ Aucun contrôle ne change de statut ; aucun changement de comportement du servic
 - image reconstruite, paquets du système mis à jour
 - failles corrigées : CVE-2026-124747 (7.5), CVE-2026-38754 (7.5), CVE-2026-38755 (7.5), CVE-2026-38753 (7.5), CVE-2025-60876 (6.5).
 
-## 0.40.1 · Side containers without npm, and the image scan back on the Hub
+## 0.41.0 · Side containers without npm, and the image scan back on the Hub
 
 The image scan of the CI builds the Dockerfile without naming a stage, so it gets the last one. 0.40.0 had moved the AI tools (Claude Code, Codex) after the Hub: the scan was judging them instead of the Hub, and failed. The Hub is the default stage again, and a test checks it.
 
@@ -679,7 +679,7 @@ The socket proxy writes one line for each request the Hub makes to Docker, and n
 
 Updating from Settings replaces the Hub's container only. The others are renewed with `docker compose up -d --build`.
 
-## 0.40.2 · The assistant shows every page
+## 0.41.0 · The assistant shows every page
 
 What the assistant proposes now opens the page and the field concerned, everywhere in the Hub. Nothing changes in what it may do: the same routes, the same approval, the same confirmation of identity.
 
@@ -689,7 +689,7 @@ What the assistant proposes now opens the page and the field concerned, everywhe
 
 ## 0.41.0 · Security flaw notices
 
-The Hub can read a feed of known flaws from one address chosen by an administrator. Setting it asks for a fresh identity check and is written to the audit log. The call goes through the existing outbound guard (https for public addresses, internal ones only if listed), carries no identifier, no credential and no list of what is installed, and is bounded to 512 KB and 15 seconds, every five minutes. No address is set by default.
+The Hub reads a feed of known flaws from one public address, `https://support.nesaris.cloud/v1/advisories.json`, from the first start. An administrator can change it or cut it; cut, it stays cut across updates. Setting it asks for a fresh identity check and is written to the audit log. The call goes through the existing outbound guard (https for public addresses, internal ones only if listed), carries no identifier, no credential and no list of what is installed, and is bounded to 512 KB and 15 seconds, every five minutes, each Hub at its own moment. As with any outbound call, the server that answers sees the public address the Hub calls from.
 
 The feed is not signed: it is trusted because of its address and TLS. Every field is checked against a strict format, a line that does not fit is skipped and counted, at most 500 lines are kept, and everything is displayed as text. The feed cannot start anything: no update, no install, no link comes from it. An unreachable or invalid feed keeps the last known list and shows the error in Settings, so an outage never makes a flaw disappear.
 

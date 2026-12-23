@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { Failles, lireFlux } from '../server/failles.js';
+import { Failles, FLUX_PUBLIC, MOTIF_FLUX, lireFlux } from '../server/failles.js';
 import { serviceUpdates } from '../server/service-updates.js';
 
 const FLUX = 'https://security.example.org/advisories.json';
@@ -11,7 +11,7 @@ function banc(reponse) {
   const db = { setting: (k, d) => (reglages.has(k) ? JSON.parse(reglages.get(k)) : d), setSetting: (k, v) => reglages.set(k, JSON.stringify(v)) };
   const bus = new EventEmitter();
   bus.on('failles', () => etat.annonces++);
-  const failles = new Failles({ db, bus, audit: { write() {} }, sortie: async () => { if (etat.reponse instanceof Error) throw etat.reponse; return new Response(JSON.stringify(etat.reponse)); } });
+  const failles = new Failles({ db, bus, audit: { write() {} }, sortie: async url => { (etat.lues ||= []).push(url); if (etat.reponse instanceof Error) throw etat.reponse; return new Response(JSON.stringify(etat.reponse)); } });
   return { failles, etat };
 }
 
@@ -81,4 +81,34 @@ test('A service that shows flaws gets them even without an update, the others ne
   await failles.relever();
   await n(); await n();
   assert.deepEqual(recus.slice(1), [{ clear: true }]);
+});
+
+test('Every Hub reads the public feed with nothing to set; cut or changed, it stays so', async () => {
+  assert.match(FLUX_PUBLIC, MOTIF_FLUX);
+  const { failles, etat } = banc({ version: 1, advisories: [cve(10001)] });
+  const vue = await failles.relever();
+  assert.deepEqual([vue.url, vue.origine, vue.nombre, etat.lues], [FLUX_PUBLIC, FLUX_PUBLIC, 1, [FLUX_PUBLIC]]);
+  assert.equal(failles.pour('demo', '1.0.0').length, 1);
+  await failles.poser('', 'admin');
+  assert.equal((await failles.relever()).url, '');
+  assert.equal(etat.lues.length, 1, 'cut: nothing is read any more');
+  await failles.poser(FLUX, 'admin');
+  assert.equal(etat.lues.at(-1), FLUX);
+  await failles.poser(FLUX_PUBLIC, 'admin');
+  assert.equal((await failles.relever()).nombre, 1);
+});
+
+test('Hubs do not all read the feed at the same moment', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const lectures = (hasard, ms) => {
+    const { failles } = banc({}); let n = 0;
+    failles.relever = async () => { n++; };
+    failles.demarrer(() => hasard);
+    t.mock.timers.tick(ms);
+    return n;
+  };
+  assert.equal(lectures(0, 10000), 1);
+  assert.equal(lectures(1, 69999), 0);
+  assert.equal(lectures(1, 70000), 1);
+  assert.equal(lectures(0, 300000), 2);
 });
