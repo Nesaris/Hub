@@ -243,19 +243,41 @@ details summary::-webkit-details-marker{display:none}
 .flowrow.svc.fixe{cursor:default}
 .flowrow.svc .svc-etat{min-width:112px;display:flex;justify-content:flex-end}
 .flowrow.svc .svc-detail{margin-top:4px;font:11.5px var(--mono);color:var(--alarm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.service-update[hidden]{display:none}
-.service-update{display:flex;flex:none;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 18px;font-size:13px;background:var(--wash);color:var(--ink);padding:9px 16px;border-bottom:1px solid var(--hair)}
-.service-update .up-info{min-width:0;max-width:100%;text-align:center;overflow-wrap:anywhere}
-.service-update .up-info span{color:var(--accent);margin-left:6px;font-weight:600}
-.service-update .up-actions{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px}
-.service-update .btn{min-height:34px}
-.service-update.faille .up-info b,.service-update.faille .up-info span,.maj-bandeau.faille .itile,.svc-faille b,.svc-faille .ic{color:var(--alarm)}
-.svc-faille{display:flex;align-items:baseline;gap:6px;margin-top:4px;font-size:12px;color:var(--ink-soft);white-space:normal;overflow-wrap:anywhere}
-.svc-faille svg{flex:none;align-self:center;color:var(--alarm)}
-.faille-liste{list-style:none;margin:8px 0 0;padding:0;font-size:12.5px;color:var(--ink-soft)}
-.faille-liste li{padding:2px 0;overflow-wrap:anywhere}
-.maj-bandeau .faille-liste li b{display:inline;margin-right:6px}
-@media(max-width:600px){.service-update{padding:9px 10px;gap:6px 12px}}
+/* Le bandeau d'état : en haut du Hub sur toute la largeur, ou dans une fiche
+   (.dans-page). Fond plein, une couleur par gravité, texte à gauche. */
+:where(.bandeau-etat,.svc-faille>b){--be-fond:#2b2b33;--be-encre:#fff}
+[data-gravite="critical"]{--be-fond:#c62828}
+[data-gravite="high"]{--be-fond:#f57c00;--be-encre:#1c1000}
+:is([data-gravite="medium"],[data-gravite="low"]){--be-fond:#fccc2f;--be-encre:#1c1600}
+.bandeau-etat[hidden]{display:none}
+.bandeau-etat{display:flex;flex:none;align-items:center;gap:8px;min-height:34px;padding:3px 8px 3px 24px;box-sizing:border-box;background:var(--be-fond);color:var(--be-encre);font-size:12.5px;line-height:1.35;text-align:left}
+.bandeau-etat .be-texte{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bandeau-etat b{display:inline;font-size:inherit;font-weight:650}
+.bandeau-etat i{font-style:normal}
+.bandeau-etat .be-texte :is(b,span)+span::before{content:"·";margin:0 7px}
+.be-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;white-space:nowrap;cursor:pointer;min-height:26px;padding:3px 11px;border:0;border-radius:7px;box-shadow:none;background:var(--be-encre);color:var(--be-fond);font-size:12px;font-weight:600}
+.be-btn:hover{text-decoration:underline;text-underline-offset:2px}
+.bandeau-etat .be-fermer{display:grid;place-items:center;flex:none;width:30px;height:28px;padding:0;border:0;border-radius:7px;background:none;color:inherit;cursor:pointer}
+.bandeau-etat :is(.be-btn,.be-fermer):focus-visible{outline:2px solid var(--be-encre);outline-offset:1px}
+.bandeau-etat.dans-page{padding:6px 8px 6px 14px;border-radius:10px}
+.bandeau-etat.dans-page .be-texte{white-space:normal;overflow-wrap:anywhere}
+.be-note{margin:8px 0 0;line-height:1.45}
+body:has(>.bandeau-etat:not([hidden])){display:flex;flex-direction:column}
+body:has(>.bandeau-etat:not([hidden]))>.app{flex:1;min-height:0;width:100%}
+/* La barre de défilement du menu dépassait de son coin arrondi. */
+nav.rail{scrollbar-width:none}
+nav.rail::-webkit-scrollbar{display:none}
+.svc-faille{display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;margin-top:5px;font-size:12px;color:var(--ink-soft);white-space:normal}
+.svc-faille>b{padding:1px 7px;border-radius:5px;background:var(--be-fond);color:var(--be-encre);font-size:11.5px;font-weight:600}
+/* Au téléphone : l'essentiel, la gravité se lit à la couleur. */
+@media(max-width:600px){
+  .bandeau-etat:not(.dans-page){padding-left:14px}
+  .bandeau-etat:not(.dans-page) .be-texte{white-space:normal}
+  .bandeau-etat:not(.dans-page) i{display:none}
+  .bandeau-etat:not(.dans-page) .be-texte>*{display:inline-block;position:relative;margin-right:15px}
+  /* the dot sits in the gap before each part: at the start of a line it falls outside and is clipped */
+  .bandeau-etat:not(.dans-page) .be-texte :is(b,span)+span::before{position:absolute;left:-10px;margin:0}
+}
 #carteMaj .sec>.grow,#carteMaj .setrow>.grow{flex-basis:130px}
 /* Réglages → Mise à jour : sous la ligne du Hub, ce qui prend toute la largeur. */
 .setrow .maj-large{flex:1 0 100%;min-width:0}
@@ -263,9 +285,6 @@ details summary::-webkit-details-marker{display:none}
 .maj-notes ul{margin:6px 0 0;padding-left:18px}
 .maj-notes li{list-style:disc;color:var(--ink-soft);line-height:1.5;overflow-wrap:anywhere}
 .maj-notes li+li{margin-top:4px}
-.maj-bandeau{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:var(--wash);flex-wrap:wrap}
-.maj-bandeau b{display:block;font-size:13.5px}
-.maj-bandeau .mini{display:block;margin-top:2px;font-family:var(--sans);font-size:12px;color:var(--muted)}
 
 /* ---------- workflows rangés en dossiers ---------- */
 .dossier-tete{display:flex;align-items:center;gap:9px;padding:11px 14px 11px calc(14px + var(--niv, 0) * 18px);border-bottom:1px solid var(--hair-soft);cursor:pointer;background:var(--surface);color:var(--ink);min-width:0}

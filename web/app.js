@@ -234,92 +234,63 @@ function choisirIa(apres = null) {
 
 // The link only opens the matching service. Installation still requires
 // an explicit click in the authenticated Hub, using its usual update route.
-const updateLabels = {
-  en: ['Update available', 'Updates available', 'Update', 'Later', 'View updates', 'New build'],
-  fr: ['Mise à jour disponible', 'Mises à jour disponibles', 'Mettre à jour', 'Plus tard', 'Voir les mises à jour', 'Nouvelle image'],
-  es: ['Actualización disponible', 'Actualizaciones disponibles', 'Actualizar', 'Más tarde', 'Ver actualizaciones', 'Nueva imagen'],
-  de: ['Update verfügbar', 'Updates verfügbar', 'Aktualisieren', 'Später', 'Updates anzeigen', 'Neues Image'],
-  pt: ['Atualização disponível', 'Atualizações disponíveis', 'Atualizar', 'Mais tarde', 'Ver atualizações', 'Nova imagem'],
-  it: ['Aggiornamento disponibile', 'Aggiornamenti disponibili', 'Aggiorna', 'Più tardi', 'Vedi aggiornamenti', 'Nuova immagine'],
-};
 const postponed = new Map();
 let availableUpdates = [];
-/* Le Hub lui-même (server/maj-hub.js) passe devant les services : même bandeau,
-   même bouton, l'identifiant « hub ». `majHub` est le dernier état reçu. */
+/* Le Hub lui-même (server/maj-hub.js) : même bouton que les services, l'identifiant « hub ». `majHub` est le dernier état reçu. */
 let majHub = null;
 const hubAMettreAJour = () => ((majHub?.disponible || majSuivi.has('hub')) && majHub.derniere ? [{ id: 'hub', name: 'Hub', miseAJour: majHub.derniere }] : []);
 /* Les failles connues (server/failles.js) : celles du Hub, et celles de chaque service par identifiant. */
 let failles = { url: '', hub: [], services: {} };
 const flawLabels = {
-  en: ['Security flaw in this version of the Hub', 'Our teams are working on it.', 'Fixed in the available update.', 'Later'],
-  fr: ['Faille de sécurité dans cette version du Hub', 'Nos équipes travaillent dessus.', 'Corrigée dans la mise à jour disponible.', 'Plus tard'],
-  es: ['Fallo de seguridad en esta versión del Hub', 'Nuestros equipos están trabajando en ello.', 'Corregido en la actualización disponible.', 'Más tarde'],
-  de: ['Sicherheitslücke in dieser Version des Hubs', 'Unsere Teams arbeiten daran.', 'Im verfügbaren Update behoben.', 'Später'],
-  pt: ['Falha de segurança nesta versão do Hub', 'As nossas equipas estão a trabalhar nisso.', 'Corrigida na atualização disponível.', 'Mais tarde'],
-  it: ['Falla di sicurezza in questa versione dell’Hub', 'I nostri team ci stanno lavorando.', 'Corretta nell’aggiornamento disponibile.', 'Più tardi'],
+  en: [['Security flaw', ' in this version of the Hub'], 'Our teams are working on it', 'Fixed in the available update', ['critical', 'high', 'medium', 'low'], 'Later'],
+  fr: [['Faille de sécurité', ' dans cette version du Hub'], 'Nos équipes travaillent dessus', 'Corrigée dans la mise à jour disponible', ['critique', 'haute', 'moyenne', 'faible'], 'Plus tard'],
+  es: [['Fallo de seguridad', ' en esta versión del Hub'], 'Nuestros equipos están trabajando en ello', 'Corregido en la actualización disponible', ['crítico', 'alto', 'medio', 'bajo'], 'Más tarde'],
+  de: [['Sicherheitslücke', ' in dieser Version des Hubs'], 'Unsere Teams arbeiten daran', 'Im verfügbaren Update behoben', ['kritisch', 'hoch', 'mittel', 'niedrig'], 'Später'],
+  pt: [['Falha de segurança', ' nesta versão do Hub'], 'As nossas equipas estão a trabalhar nisso', 'Corrigida na atualização disponível', ['crítica', 'alta', 'média', 'baixa'], 'Mais tarde'],
+  it: [['Falla di sicurezza', ' in questa versione dell’Hub'], 'I nostri team ci stanno lavorando', 'Corretta nell’aggiornamento disponibile', ['critica', 'alta', 'media', 'bassa'], 'Più tardi'],
 };
-const GRAVITE_FAILLE = { critical: 'critique', high: 'haute', medium: 'moyenne', low: 'faible' };
-const nomsFailles = (l, n = 2) => l.slice(0, n).map(a => a.id).join(', ') + (l.length > n ? ` +${l.length - n}` : '');
-const suiviFailles = l => (l.every(a => a.fixed) ? 'Corrigée dans la mise à jour disponible.' : 'Nos équipes travaillent dessus.');
-function bandeauFailles(l) {
-  return html`<div class="maj-bandeau faille"><span class="itile cache-s">${I('shield', 16)}</span><div class="grow"><b>${l.length > 1 ? `${l.length} failles de sécurité` : 'Faille de sécurité'} dans cette version</b>
-    <span class="mini">${suiviFailles(l)}</span>
-    <ul class="faille-liste">${l.map(a => html`<li><b class="mono">${a.id}</b> ${GRAVITE_FAILLE[a.severity]}${a.score === null ? '' : ` · ${a.score}`}</li>`)}</ul></div></div>`;
-}
-function drawHubFlaws() {
-  const bar = $('#hubFlaws');
-  if (!bar || session.role !== 'admin') return;
-  const l = failles.hub, cle = 'hub:later:' + session.user + ':hub-flaws', etat = JSON.stringify(l.map(a => [a.id, a.fixed]));
-  let vu = postponed.get(cle);
-  try { vu = localStorage.getItem(cle) ?? vu; } catch { /* memory only */ }
-  bar.hidden = !l.length || vu === etat;
-  if (bar.hidden) return;
-  const [title, working, fixed, later] = flawLabels[document.documentElement.lang.split('-')[0]] || flawLabels.en;
-  poser(bar, html`<div class="up-info"><b>${title}</b> <span>${nomsFailles(l)}</span> ${l.every(a => a.fixed) ? fixed : working}</div><div class="up-actions"><button type="button" class="btn sm flat" id="laterFlaws">${later}</button></div>`);
-  $('#laterFlaws', bar).onclick = () => {
-    postponed.set(cle, etat);
-    try { localStorage.setItem(cle, etat); } catch { /* memory only */ }
-    drawHubFlaws();
-  };
+const GRAVITES = ['critical', 'high', 'medium', 'low'];
+/* Une faille se lit pareil partout : « CVE-… (haute 7.5) », et la couleur dit la gravité (data-gravite). */
+const nomFaille = (a, mots = flawLabels.fr[3]) => html`${a.id}<i> (${mots[GRAVITES.indexOf(a.severity)]}${a.score === null ? '' : ` ${a.score}`})</i>`;
+const suiviFailles = (l, mots = flawLabels.fr) => (l.every(a => a.fixed) ? mots[2] : mots[1]);
+/* Un seul bandeau par service : ses failles (la plus grave en tête, le serveur
+   les trie), puis sa mise à jour et son bouton. */
+function bandeauService(l, maj = '', bouton = '') {
+  return html`<div class="bandeau-etat dans-page" data-gravite=${l[0]?.severity || ''}>
+    <div class="be-texte">${l.length ? html`<b>${l.length > 1 ? `${l.length} failles de sécurité` : 'Faille de sécurité'} dans cette version</b>${l.map(a => html`<span>${nomFaille(a)}</span>`)}<span>${suiviFailles(l)}</span>` : ''}${maj ? l.length ? html`<span>${maj}</span>` : html`<b>${maj}</b>` : ''}</div>${bouton}</div>`;
 }
 async function lireFailles() {
   failles = await GET('/api/failles');
-  drawHubFlaws(); peindreCarteMaj();
+  drawUpdates();
   if (S.page === 'ext' && $('#page')) viewExt($('#page'), navToken).catch(() => {});
 }
-const noticeKey = i => 'hub:later:' + session.user + ':' + i.id;
-const noticeVersion = i => JSON.stringify([i.miseAJour, i.imageNeuve, i.remplacePar?.id]);
-function drawUpdates() {
-  const bar = $('#serviceUpdates');
+const flawKey = () => 'hub:later:' + session.user + ':hub-flaws';
+const flawVersion = l => JSON.stringify(l.map(a => [a.id, a.fixed]));
+function isPostponed(key, version) {
+  try { return (localStorage.getItem(key) ?? postponed.get(key)) === version; }
+  catch { return postponed.get(key) === version; }
+}
+function postpone(key, version) {
+  postponed.set(key, version);
+  try { localStorage.setItem(key, version); } catch { /* memory only */ }
+}
+/* Le bandeau en haut du Hub ne parle que de ses failles. Sa mise à jour se lit
+   dans Réglages, celles des services dans Extensions. */
+function drawHubFlaws() {
+  const bar = $('#hubFlaws');
   if (!bar || session.role !== 'admin') return;
-  const [one, many, update, later, show, image] = updateLabels[document.documentElement.lang.split('-')[0]] || updateLabels.en;
-  const pending = [...hubAMettreAJour(), ...availableUpdates].filter(i => {
-    const key = noticeKey(i);
-    try { return localStorage.getItem(key) !== noticeVersion(i); }
-    catch { return postponed.get(key) !== noticeVersion(i); }
-  });
-  const label = i => [i.name, i.remplacePar?.name, i.imageNeuve ? image : 'v' + i.miseAJour].filter(Boolean).join(' · ');
-  const action = i => html`<button type="button" class="btn sm solid" data-maj=${i.id}>${I('refresh', 14)}${update}</button>`;
-  const bind = host => $$('[data-maj]', host).forEach(b => {
-    b.onclick = () => actionMaj(b.dataset.maj);
-    peindreMaj(b.dataset.maj, host);
-  });
-  bar.hidden = !pending.length || S.page === 'settings';
-  if (!bar.hidden) {
-    const single = pending.length === 1;
-    poser(bar, html`<div class="up-info"><b>${single ? one : many}</b> <span>${single ? label(pending[0]) : pending.map(i => i.name).join(', ')}</span></div>
-      <div class="up-actions">${single ? action(pending[0]) : html`<button type="button" class="btn sm solid" id="reviewUpdates">${show} (${pending.length})</button>`}
-      <button type="button" class="btn sm flat" id="laterUpdates">${later}</button></div>`);
-    bind(bar);
-    if (!single) $('#reviewUpdates', bar).onclick = () => navigate('settings');
-    $('#laterUpdates', bar).onclick = () => {
-      for (const i of pending) {
-        postponed.set(noticeKey(i), noticeVersion(i));
-        try { localStorage.setItem(noticeKey(i), noticeVersion(i)); } catch { /* memory only */ }
-      }
-      drawUpdates();
-    };
-  }
+  const flaws = failles.hub;
+  const words = flawLabels[document.documentElement.lang.split('-')[0]] || flawLabels.en;
+  // Les Réglages les montrent déjà, en détail.
+  bar.hidden = !flaws.length || S.page === 'settings' || isPostponed(flawKey(), flawVersion(flaws));
+  if (bar.hidden) return;
+  bar.dataset.gravite = flaws[0].severity;
+  poser(bar, html`<div class="be-texte"><b>${words[0][0]}<i>${words[0][1]}</i></b><span>${nomFaille(flaws[0], words[3])}${flaws.length > 1 ? ` +${flaws.length - 1}` : ''}</span><span>${suiviFailles(flaws, words)}</span></div>
+    <button type="button" class="be-fermer" id="laterFlaws" aria-label=${words[4]} title=${words[4]}>${I('x', 15)}</button>`);
+  $('#laterFlaws', bar).onclick = () => { postpone(flawKey(), flawVersion(flaws)); drawHubFlaws(); };
+}
+function drawUpdates() {
+  drawHubFlaws();
   const n = $('[data-cnt="settings"]');
   if (n) poser(n, hubAMettreAJour().length ? html`<span class="maj-pastille" title="Nouvelle version du Hub">maj</span>` : '');
   peindreCarteMaj();
@@ -338,7 +309,7 @@ function peindreCarteMaj() {
     <div class="setrow"><span class="itile">${logoMarque(16)}</span>
       <div class="grow"><b>Hub</b><small>${m ? `${m.version}${dispo ? ` → ${m.derniere}` : ''} · ${etat}` : 'Lecture…'}</small></div>
       <div class="r">${dispo ? html`<button type="button" class="btn solid sm" data-maj="hub">${I('refresh', 14)}Mettre à jour</button>` : m?.verifieLe && !m.erreur ? html`<span class="tag"><span class="d"></span>à jour</span>` : ''}</div>
-      ${failles.hub.length ? html`<div class="maj-large">${bandeauFailles(failles.hub)}</div>` : ''}
+      ${failles.hub.length ? html`<div class="maj-large">${bandeauService(failles.hub)}</div>` : ''}
       ${m?.erreur ? html`<div class="errbox maj-large">La recherche de nouvelle version a échoué : ${m.erreur}</div>` : ''}
       ${r && !r.ok && dispo && !suivi ? html`<div class="errbox maj-large">La mise à jour vers ${r.vers} n’a pas abouti (${when(r.date)}) : ${r.message}. Le Hub tourne toujours en ${m.version}.</div>` : ''}
       ${dispo && m.notes.length ? html`<div class="maj-large maj-notes"><b>Nouveautés de la version ${m.derniere}</b><ul>${m.notes.map(x => html`<li>${x}</li>`)}</ul></div>` : ''}
@@ -431,15 +402,13 @@ let counts = {}, guidedRun, serviceNames = [];
    faire. Le reconstruire à chaque clic, c'était le recharger à chaque clic. */
 function shell() {
   if (!$('#appFrame')) {
-    document.body.append(element(html`<div class="app" id="appFrame">
+    document.body.append(element(html`<div class="bandeau-etat" id="hubFlaws" role="status" hidden></div>`), element(html`<div class="app" id="appFrame">
     <nav class="rail" aria-label="Navigation"><div class="mark">${logoTexte(20)}<span class="g logo-replie">${logoMarque(16)}</span><span class="pulse"></span><span class="st-marque"><span class="g">${logoMarque(18)}</span><span><b>Hub</b><small id="stVersion">Nesaris</small></span></span></div>
       ${NAV.map(([g, items]) => html`<div class="grp"><span>${g}</span>${items.filter(([k]) => navVisible(k)).map(([k, l, ic]) => html`<button class="nav" type="button" data-go=${k} title=${l}>${I(ic)}<span>${l}</span><span class="cnt" data-cnt=${k}>${counts[k] ?? ''}</span></button>`)}</div>`)}
       <div class="railcard" id="railcard"><div class="row">${I('user', 14)}Compte<b>${session.user}</b></div><div class="row">${I('server', 14)}Services<b id="rcSvc">—</b></div><div class="row">${I('sparkle', 14)}IA<b id="rcAi">—</b></div></div>
     </nav>
     <div class="voile-rail"></div>
     <div class="main">
-      <div class="service-update faille" id="hubFlaws" role="status" hidden></div>
-      <div class="service-update" id="serviceUpdates" role="status" hidden></div>
       <header class="top"><button class="ghost menu" type="button" aria-label="Menu">${icone('menu')}</button><span class="st-fil" id="stFil"></span><div class="grow"></div>
         <div class="topright" id="topright"><button class="ghost" type="button" id="logout" aria-label="Se déconnecter" title="Se déconnecter">${I('power')}</button><span class="who" title=${session.user}>${session.user.slice(0, 2).toUpperCase()}</span></div></header>
       <div class="stage" id="stage"><div class="page" id="page"></div></div>
@@ -774,7 +743,7 @@ async function viewExt(el, t) {
   } else if (S.extTab === 'installed') {
     const ligne = i => html`<div class="flowrow svc" data-inst=${i.id} tabindex="0" role="button">
         ${tuileExt(i.extId, i.ext.icon, i.miseAJour || i.version, i.status === 'online' ? 'key' : '')}
-        <div class="svc-t"><strong>${i.name}</strong><div class="chain une-ligne">${i.ext.name} ${i.version}${adresseService(i) ? html` <span class="ar">·</span> <span class="tronque" title=${adresseService(i)}>${adresseService(i)}</span>` : ''}</div>${precision(i) ? html`<div class="svc-detail" title=${precision(i)}>${precision(i)}</div>` : ''}${failles.services[i.id] ? html`<div class="svc-faille">${I('shield', 13)}<span><b>${nomsFailles(failles.services[i.id])}</b> ${suiviFailles(failles.services[i.id])}</span></div>` : ''}</div>
+        <div class="svc-t"><strong>${i.name}</strong><div class="chain une-ligne">${i.ext.name} ${i.version}${adresseService(i) ? html` <span class="ar">·</span> <span class="tronque" title=${adresseService(i)}>${adresseService(i)}</span>` : ''}</div>${precision(i) ? html`<div class="svc-detail" title=${precision(i)}>${precision(i)}</div>` : ''}${failles.services[i.id] ? html`<div class="svc-faille"><b data-gravite=${failles.services[i.id][0].severity}>${failles.services[i.id][0].id}${failles.services[i.id].length > 1 ? ` +${failles.services[i.id].length - 1}` : ''}</b><span>${suiviFailles(failles.services[i.id])}</span></div>` : ''}</div>
         <div class="fin">
           ${(i.open || []).slice(0, 1).map(urlOuverture).filter(u => /^https?:/.test(u)).map(u => html`<a class="btn sm cache-s" href=${u} target="_blank" rel="noopener" data-lien-externe>${I('globe', 14)}Ouvrir</a>`)}
           ${i.miseAJour ? html`<button class="btn solid sm" data-maj=${i.id} title="Version ${i.version} en place">${I('refresh', 13)}<span class="cache-s">Mettre à jour · </span>${i.remplacePar ? `${i.remplacePar.name} ` : ''}${i.miseAJour}</button>` : ''}
@@ -1124,8 +1093,8 @@ async function instanceDialog(id) {
   modal({
     wide: true, title: i.name, sub: `${m.name} ${i.version} · ${i.mode === 'remote' ? 'distant' : 'installé ici'}${adresseService(i) ? ` · ${adresseService(i)}` : ''}`,
     body: html`
-      ${admin && failles.services[i.id] ? bandeauFailles(failles.services[i.id]) : ''}
-      ${admin && i.miseAJour ? html`<div class="maj-bandeau"><span class="itile key cache-s">${I('refresh', 16)}</span><div class="grow"><b>${i.imageNeuve ? 'Nouvelle image construite sur la machine' : i.remplacePar ? `${i.ext.name} devient ${i.remplacePar.name} ${i.miseAJour}` : `Version ${i.miseAJour} disponible`}</b><span class="mini">${i.imageNeuve ? 'Même version, code plus récent : elle n’a pas encore remplacé celle qui tourne. ' : `En place : ${i.version}. `}${i.remplacePar && i.mode === 'compose' ? 'Même service sous son nouveau nom : réglages, données et adresses publiées suivent ; l’ancien volume reste intact, et tout revient comme avant si le nouveau ne démarre pas.' : i.mode === 'compose' ? 'Le Hub reprend le manifeste, retélécharge les images et relance la pile — les volumes et les données restent.' : 'Service distant : le Hub reprend le nouveau manifeste ; le service se met à jour sur sa machine.'}</span></div><button class="btn solid sm" id="majNow">${I('refresh', 13)}Mettre à jour</button></div>` : ''}
+      ${admin && (failles.services[i.id] || i.miseAJour) ? bandeauService(failles.services[i.id] || [], i.miseAJour ? (i.imageNeuve ? 'Nouvelle image construite sur la machine' : i.remplacePar ? `${i.ext.name} devient ${i.remplacePar.name} ${i.miseAJour}` : `Version ${i.miseAJour} disponible`) : '', i.miseAJour ? html`<button class="be-btn" id="majNow">Mettre à jour</button>` : '') : ''}
+      ${admin && i.miseAJour ? html`<p class="mini be-note">${i.imageNeuve ? 'Même version, code plus récent : elle n’a pas encore remplacé celle qui tourne. ' : `En place : ${i.version}. `}${i.remplacePar && i.mode === 'compose' ? 'Même service sous son nouveau nom : réglages, données et adresses publiées suivent ; l’ancien volume reste intact, et tout revient comme avant si le nouveau ne démarre pas.' : i.mode === 'compose' ? 'Le Hub reprend le manifeste, retélécharge les images et relance la pile — les volumes et les données restent.' : 'Service distant : le Hub reprend le nouveau manifeste ; le service se met à jour sur sa machine.'}</p>` : ''}
       <div class="svc-tete"><div class="row">${statusTag(i.status)}<span class="mini">${precision(i)}</span></div><div class="svc-act"><button class="btn sm" id="check">${I('refresh', 13)}Vérifier</button>${admin ? html`<button class="btn sm" id="syncMan" title="Reprendre le manifeste publié dans le catalogue">${I('export', 13)}Manifeste</button>` : ''}${admin && i.mode === 'compose' ? html`<button class="btn sm" id="redeploy" title="Reprendre le manifeste, re-rendre le Compose et relancer la pile. Les volumes ne sont pas touchés.">${I('refresh', 13)}Redéployer</button><button class="btn sm" id="logs">${I('logs', 13)}Journaux</button>` : ''}${admin && m.install.remote?.supported ? html`<button class="btn sm" id="autreMachine" title="Le même service, sur une autre machine : une seconde instance, avec ses propres réglages.">${I('globe', 13)}Autre machine</button>` : ''}</div></div>
       ${i.mode === 'remote' ? html`<div class="fl"><label for="iUrl">Adresse</label><input class="field mono" id="iUrl" value=${i.url}></div>` : ''}
       ${(i.open || []).length && i.mode !== 'remote' ? html`<div class="hookbox"><b>Ouvrir le service</b>${i.open.map(o => html`<span><a class="link" href=${urlOuverture(o)} target="_blank" rel="noopener">${urlOuverture(o)}</a> — ${o.label}${o.host ? ', depuis cette machine (tunnel SSH depuis ailleurs)' : ''}</span>`)}<span class="mini">Entre services, le Hub utilise ${i.url} : ce nom ne résout que sur son réseau Docker.</span></div>` : ''}
