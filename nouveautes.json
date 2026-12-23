@@ -1,33 +1,35 @@
 [
   {
     "version": "0.41.0",
-    "date": "2026-12-22",
+    "date": "2026-12-23",
     "points": [
       "When a security flaw is found in a service, or in the Hub, the version concerned says so to its administrators as soon as it is known: number, severity, and “our teams are working on it” until the fix is in an available update.",
       "The same flaws show in the list of installed services and at the top of each service's window.",
       "One thin bar at the top of the Hub, for its own flaws only, red, orange or yellow by severity. As soon as an update fixes the flaw, the bar offers it, with its button. The other updates no longer have a bar: the Hub's are in Settings, which no longer lists those of the services: they are in Extensions.",
-      "Set where flaws come from in Settings → “Failles des services”: one https address, read every five minutes. Without an address, nothing changes.",
-      "Services show the notice from their next version on: update them once."
+      "It works from the start, with nothing to set: the Hub reads the public list of known flaws every five minutes. Settings → “Failles des services” changes the address or cuts it.",
+      "Services show the notice from their next version on: update them once.",
+      "The assistant now shows every page of the Hub, not only services and workflows: probes, service accounts, keys, connections, links, journal, theme and settings. It opens the right section and its cursor stops on the field, the route or the service meant.",
+      "A plan that changes several settings has one stop for each: “Vue suivante” goes to the next, from a bar that stays in sight.",
+      "Ask with your own words: “the probes of my NAS”, “who deleted that workflow?”, “where do I put my API key?”. The page opens already filtered.",
+      "The cursor comes every time. It could stay away when a page got its data before it had appeared.",
+      "The AI page opens at once. It used to stay empty until the container of the AI tools had answered.",
+      "The containers around the Hub (AI tools, certificate renewal) no longer carry npm or outdated system packages: the flaws known in them are gone.",
+      "The log of the Docker proxy no longer grows without limit: it keeps the last 50 MB.",
+      "Updating from Settings replaces the Hub itself only. To renew the other containers, run `docker compose up -d --build` once in the Hub's folder."
     ]
   },
   {
     "version": "0.40.2",
     "date": "2026-12-22",
     "points": [
-      "The assistant now shows every page of the Hub, not only services and workflows: probes, service accounts, keys, connections, links, journal, theme and settings. It opens the right section and its cursor stops on the field, the route or the service meant.",
-      "A plan that changes several settings has one stop for each: “Vue suivante” goes to the next, from a bar that stays in sight.",
-      "Ask with your own words: “the probes of my NAS”, “who deleted that workflow?”, “where do I put my API key?”. The page opens already filtered.",
-      "The cursor comes every time. It could stay away when a page got its data before it had appeared.",
-      "The AI page opens at once. It used to stay empty until the container of the AI tools had answered."
+      "Security fix: image rebuilt with up-to-date system packages."
     ]
   },
   {
     "version": "0.40.1",
     "date": "2026-12-22",
     "points": [
-      "The containers around the Hub (AI tools, certificate renewal) no longer carry npm or outdated system packages: the flaws known in them are gone.",
-      "The log of the Docker proxy no longer grows without limit: it keeps the last 50 MB.",
-      "Updating from Settings replaces the Hub itself only. To renew the other containers, run `docker compose up -d --build` once in the Hub's folder."
+      "Security fix: npm removed from the image (tar 7.5.22)."
     ]
   },
   {
@@ -66,7 +68,9 @@
   {
     "version": "0.37.0",
     "date": "2026-12-21",
-    "points": ["Review service updates from the top bar or Settings. Managed services can open their update in the Hub for confirmation."]
+    "points": [
+      "Review service updates from the top bar or Settings. Managed services can open their update in the Hub for confirmation."
+    ]
   },
   {
     "version": "0.36.12",
@@ -79,7 +83,9 @@
   {
     "version": "0.36.11",
     "date": "2026-12-21",
-    "points": ["L’assistant affiche progressivement les blocs et les liaisons des workflows proposés. Le bouton Afficher tout révèle le graphe complet."]
+    "points": [
+      "L’assistant affiche progressivement les blocs et les liaisons des workflows proposés. Le bouton Afficher tout révèle le graphe complet."
+    ]
   },
   {
     "version": "0.36.10",
